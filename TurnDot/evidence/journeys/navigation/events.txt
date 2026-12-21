@@ -1,0 +1,54 @@
+wait 120
+wait 100
+shot home
+wait 80
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+wait 100
+shot left
+wait 80
+c 1
+wait 100
+shot eta
+wait 80
+m TD1|DRIVE|LEFT|225|m|19:06|Duplication Rd
+wait 100
+shot new_eta
+wait 80
+c -1
+wait 100
+shot closer
+wait 80
+c 1
+wait 100
+shot eta_again
+wait 80
+m TD1|DRIVE|LEFT|25|m|19:06|Duplication Rd
+wait 100
+shot near
+wait 80
+c 1
+m TD1|DRIVE|RIGHT|100|m|19:06|Park St
+wait 100
+shot right
+wait 80
+down 233 233
+wait 100
+shot tap
+wait 80
+wait 6050
+wait 100
+shot auto_return
+wait 80
+m TD1|REROUTE
+wait 100
+shot reroute
+wait 80
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+wait 100
+shot recovered
+wait 80
+m TD1|STOP
+wait 100
+shot ended
+wait 80
+b

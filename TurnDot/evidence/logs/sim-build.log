@@ -1,0 +1,18 @@
+warning: unnecessary `unsafe` block
+   --> cmf-watch-sdk/sdk/cmf-wp2-app/src/lib.rs:680:26
+    |
+680 |         (self.lv_submit)(unsafe { core::ptr::addr_of!(BUF) } as *const u8, 4) == 1
+    |                          ^^^^^^ unnecessary `unsafe` block
+    |
+    = note: `#[warn(unused_unsafe)]` on by default
+
+warning: unnecessary `unsafe` block
+   --> cmf-watch-sdk/sdk/cmf-wp2-app/src/lib.rs:680:26
+    |
+680 |         (self.lv_submit)(unsafe { core::ptr::addr_of!(BUF) } as *const u8, 4) == 1
+    |                          ^^^^^^ unnecessary `unsafe` block
+    |
+    = note: `#[warn(unused_unsafe)]` on by default
+
+warning: 1 warning emitted
+

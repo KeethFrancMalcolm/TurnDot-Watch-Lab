@@ -1,0 +1,25 @@
+{"t":0,"ev":"start","app":"turndot","mode":"virtual"}
+{"t":0,"ev":"first_show","wall_ms":0.4}
+{"t":120,"ev":"msg","len":28,"text":"TD1|MAPS|HEAD NORTH|||21:04|"}
+{"t":220,"ev":"shot","file":"build/journeys/phone_parser/parsed_00.png","ok":true}
+{"t":300,"ev":"msg","len":33,"text":"TD1|MAPS|LEFT|300|m|21:22|Park St"}
+{"t":400,"ev":"shot","file":"build/journeys/phone_parser/parsed_01.png","ok":true}
+{"t":480,"ev":"msg","len":32,"text":"TD1|MAPS|LEFT|90|m|21:23|Park St"}
+{"t":580,"ev":"shot","file":"build/journeys/phone_parser/parsed_02.png","ok":true}
+{"t":660,"ev":"msg","len":37,"text":"TD1|MAPS|RIGHT|25|m|21:23|Flower Road"}
+{"t":760,"ev":"shot","file":"build/journeys/phone_parser/parsed_03.png","ok":true}
+{"t":840,"ev":"msg","len":38,"text":"TD1|MAPS|U-TURN|150|m|21:24|Check Maps"}
+{"t":940,"ev":"shot","file":"build/journeys/phone_parser/parsed_04.png","ok":true}
+{"t":1020,"ev":"msg","len":37,"text":"TD1|TRANSIT|BOARD|||18:57|Bus to Fort"}
+{"t":1120,"ev":"shot","file":"build/journeys/phone_parser/parsed_05.png","ok":true}
+{"t":1200,"ev":"msg","len":43,"text":"TD1|TRANSIT|GET OFF AT|||18:57|Fort Station"}
+{"t":1300,"ev":"shot","file":"build/journeys/phone_parser/parsed_06.png","ok":true}
+{"t":1380,"ev":"msg","len":39,"text":"TD1|MAPS|2ND EXIT|75|m|--:--|Check Maps"}
+{"t":1480,"ev":"shot","file":"build/journeys/phone_parser/parsed_07.png","ok":true}
+{"t":1560,"ev":"msg","len":42,"text":"TD1|MAPS|KEEP LEFT|0.2|km|18:57|Check Maps"}
+{"t":1660,"ev":"shot","file":"build/journeys/phone_parser/parsed_08.png","ok":true}
+{"t":1740,"ev":"msg","len":41,"text":"TD1|MAPS|HEAD NORTHWEST|||--:--|Main Road"}
+{"t":1840,"ev":"shot","file":"build/journeys/phone_parser/parsed_09.png","ok":true}
+{"t":1920,"ev":"input","kind":"button"}
+{"t":1920,"ev":"end","reason":"exit","code":0,"shows":11,"first_show_ms":0,"first_show_wall_ms":0.4,"wall_ms":34.2}
+{"t":1920,"ev":"shot","file":"build/journeys/phone_parser/last.png","ok":true}

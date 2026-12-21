@@ -1,0 +1,13 @@
+{"t":0,"ev":"start","app":"turndot","mode":"virtual"}
+{"t":0,"ev":"first_show","wall_ms":0.3}
+{"t":120,"ev":"input","kind":"touch_down","x":233,"y":233}
+{"t":220,"ev":"shot","file":"build/journeys/demo/walk_demo.png","ok":true}
+{"t":1350,"ev":"shot","file":"build/journeys/demo/countdown.png","ok":true}
+{"t":1430,"ev":"input","kind":"crown","delta":1}
+{"t":1530,"ev":"shot","file":"build/journeys/demo/demo_eta.png","ok":true}
+{"t":1610,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd"}
+{"t":1710,"ev":"shot","file":"build/journeys/demo/override.png","ok":true}
+{"t":4590,"ev":"shot","file":"build/journeys/demo/no_demo.png","ok":true}
+{"t":4670,"ev":"input","kind":"button"}
+{"t":4670,"ev":"end","reason":"exit","code":0,"shows":5,"first_show_ms":0,"first_show_wall_ms":0.3,"wall_ms":17.4}
+{"t":4670,"ev":"shot","file":"build/journeys/demo/last.png","ok":true}

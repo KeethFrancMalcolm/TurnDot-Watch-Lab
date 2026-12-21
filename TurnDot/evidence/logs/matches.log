@@ -1,0 +1,11 @@
+wp2-sim: turndot: exit 0 at 8510 ms, 14 shows
+navigation 14 presentations, 13 matched screens, 968 stack bytes touched
+wp2-sim: turndot: exit 0 at 19360 ms, 10 shows
+connection 10 presentations, 13 matched screens, 968 stack bytes touched
+wp2-sim: turndot: exit 0 at 4670 ms, 5 shows
+demo 5 presentations, 5 matched screens, 1080 stack bytes touched
+wp2-sim: turndot: exit 0 at 1920 ms, 11 shows
+phone_parser 11 presentations, 10 matched screens, 976 stack bytes touched
+wp2-sim: turndot: exit 0 at 5700 ms, 32 shows
+all_modes 32 presentations, 31 matched screens, 968 stack bytes touched
+72 screens matched in 5 journeys

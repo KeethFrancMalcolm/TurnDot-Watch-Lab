@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to TurnDot Watch Lab are documented here.
+
+## [1.0.0-alpha] - 2026-12-21
+
+### Added
+- **Phase 1 — Inspection & Architecture:** Preserved original TurnDot 0.6.0 under `TurnDot/`. Cloned upstream `fmctools/cmf-watch-utils` (`d64b763f`, LFS smudge skipped) and `fmctools/cmf-watch-sdk` (`9545666f`). Verified `TurnDot-0.6.0.wp2app` (`SHA-256: 37792b0d7fed9afa87b15b792bbda371efea10cead82dbf58bd5e6b2a2a73717`). Selected Backend A (local WASM ATS3089C over COOP/COEP loopback HTTP) as primary stock backend.
+- **Phase 2 — Desktop Foundation & Physical Watch Model:** Secure Electron 35 + React 19 + TypeScript 5.8 + Tailwind CSS desktop application with Nothing-inspired industrial design (`#0D0E10`, `#17181B`, `#FF542E`), original silver metallic / light-grey silicone CMF Watch 3 Pro chassis, textured 2-o'clock crown with drag/wheel/press animations, 2D front/perspective/display-only views, interactive Three.js 3D inspection view, zoom controls, and 1:1 pixel-accurate inspection mode.
+- **Phase 3 — Local Watch 3 Pro Stock Emulator (Mode A):** Integrated upstream ATS3089C QEMU-WASM (`wp3-stock`, firmware `1.0.1.77`) through `src/emulator/stockAdapter.ts` served by a loopback-only COOP/COEP HTTP server with `.wasm` MIME headers, First-Run Setup Wizard, local AppData offline cache, DAC Web Audio playback, motor haptic telemetry, UART console, and virtual NOR/NAND flash snapshots.
+- **Phase 4 — Interactive TurnDot ARM Runtime (Mode B):** Built event-driven `unicorn==2.1.4` Cortex-M4 NDJSON worker (`worker/turndot_worker.py`) + standalone `.wp2app`/CF5 icon parser (`worker/wp2pkg.py`), bundled into standalone `turndot-arm-worker.exe` via PyInstaller (with `IMAGE_DLLCHARACTERISTICS_GUARD_CF` cleared to match CPython for Unicorn TCG JIT compatibility).
+- **Phase 5 — Navigation Simulation & Virtual Pixel Companion (Mode C):** Implemented authoritative `TD2H`/`TD2N`/`TD2D`/`TA2` wire engine (`src/protocol/turnLink.ts`), synthetic Sri Lanka/Colombo journeys (Duplication Rd, Galle Rd, Flower Rd, Colombo Fort Station, Bambalapitiya, Kollupitiya, Marine Drive), JSON/GPX route importers, variable speed playback (`0.5×`–`10×`), and network fault injection.
+- **Phase 6 — Hardware Simulation, App Manager & Developer Tools:** Implemented sensor panel with explicit compatibility ratings, interactive tilt pad, Application Manager with `.wp2app` validation & labelled original HTML preview, expandable bottom diagnostics console, framebuffer pixel sampler, 466×466 PNG capture, CPU/RAM snapshots, and session recording/replay.
+- **Phase 7 — Validation & Polish:** 21 automated tests (12 Vitest + 9 Python ARM Cortex-M4 tests including 14/14 channel fixture ACKs, 3/3 pixel-exact PNG diffs, and 15-session memory stability test). Fixed heartbeat concurrency guard, 3D caption spacing, `TD2 LIVE` pill wrapping, and stock watch-face ready synchronization.
+- **Phase 8 — Windows Distribution:** Reproducible `build-windows.ps1` producing unsigned development deliverables `TurnDot-Watch-Lab.exe`, `TurnDot-Watch-Lab-Setup-1.0.0.exe` (NSIS), and `TurnDot-Watch-Lab-Portable.zip`.

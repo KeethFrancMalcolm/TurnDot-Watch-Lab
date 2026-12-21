@@ -1,0 +1,4 @@
+numpy==2.3.5
+unicorn==2.1.4
+playwright==1.62.0
+pyelftools==0.32

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-electron/
+dist-win/
+build-worker/
+worker/.venv/
+worker/__pycache__/
+worker/build/
+worker/dist/
+*.pyc
+__pycache__/
+.vitest/
+artifacts-out/
+upstream/cmf-watch-utils/firmware/

@@ -1,0 +1,15 @@
+{
+  "name": "TurnDot",
+  "version": 600,
+  "kind": "application",
+  "models": [
+    "wp3"
+  ],
+  "abi": "1.3",
+  "entry": 27672,
+  "icon": "96x96",
+  "relocations": 142,
+  "bytes": 49280,
+  "loaded_bytes": 48648,
+  "limit_bytes": 131072
+}

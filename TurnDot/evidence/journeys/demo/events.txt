@@ -1,0 +1,22 @@
+wait 120
+down 233 233
+wait 100
+shot walk_demo
+wait 80
+wait 950
+wait 100
+shot countdown
+wait 80
+c 1
+wait 100
+shot demo_eta
+wait 80
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+wait 100
+shot override
+wait 80
+wait 2700
+wait 100
+shot no_demo
+wait 80
+b

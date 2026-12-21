@@ -1,0 +1,4 @@
+Matched 14 receipts across Java, SDK and Android JNI. Two unavailable sends, one automatic reconnect.
+wp2-sim: turndot: exit 0 at 8404 ms, 13 shows
+APK ARM64 CPU replay passed for 14 receipts and full phone frames.
+{'matched_apk_arm64_screens': 14, 'receipts': 14, 'results': [0, 0, 1, 0, 3, 0, 0, 0, 0, 3, 0, 0, 0, 0], 'matched_jni_sdk_arm': True, 'matched_jni_arm_screens': 14, 'presentations_arm': 13, 'stack_touched_bytes': 984, 'link': 'localhost, Java sender to SDK simulator, 2 socket sessions', 'stale_source': True, 'disconnect_recovery': True, 'ble': False}

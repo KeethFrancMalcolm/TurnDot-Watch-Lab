@@ -1,0 +1,132 @@
+{
+  "name": "turndot-watch-lab",
+  "version": "1.0.0-alpha.0",
+  "productName": "TurnDot Watch Lab",
+  "description": "Standalone Windows desktop emulator and development laboratory for the CMF Watch 3 Pro (D399 / ATS3089C) and TurnDot navigation.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "main": "dist-electron/main.js",
+  "author": {
+    "name": "TurnDot Watch Lab Contributors"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build:renderer": "vite build",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build:icon": "worker\\.venv\\Scripts\\python.exe scripts\\generate_icon.py",
+    "build:worker": "node scripts/build-worker.mjs",
+    "build": "npm run build:renderer && npm run build:electron",
+    "test:unit": "vitest run",
+    "test:arm": "worker\\.venv\\Scripts\\python.exe -m unittest discover -s tests -p test_*.py -v",
+    "test": "npm run test:unit && npm run test:arm",
+    "package:win": "npm run build:icon && npm run build:worker && npm run build && electron-builder --win nsis zip --x64",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@types/three": "^0.174.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "electron": "^35.1.2",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.1",
+    "postcss": "^8.5.3",
+    "rcedit": "^5.0.2",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vitest": "^3.0.9"
+  },
+  "build": {
+    "appId": "lk.turndot.watchlab",
+    "productName": "TurnDot Watch Lab",
+    "executableName": "TurnDot-Watch-Lab",
+    "afterPack": "scripts/afterPack.cjs",
+    "copyright": "TurnDot Watch Lab (AGPL-3.0) — Unofficial CMF Watch 3 Pro Development Environment",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist-win"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.png",
+      "package.json",
+      "THIRD_PARTY_NOTICES.md",
+      "EMULATOR_LIMITATIONS.md",
+      "HARDWARE_COMPATIBILITY.md"
+    ],
+    "extraResources": [
+      {
+        "from": "build-worker/turndot-arm-worker",
+        "to": "worker",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "TurnDot/release",
+        "to": "bundled-apps",
+        "filter": [
+          "TurnDot-0.6.0.wp2app",
+          "package.json",
+          "TurnDot-0.6.0-preview.html"
+        ]
+      },
+      {
+        "from": "TurnDot/evidence/journeys/channel",
+        "to": "bundled-fixtures/channel",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "upstream/cmf-watch-utils/emulator/web",
+        "to": "upstream-web",
+        "filter": [
+          "speaker.mjs",
+          "boot-image.mjs",
+          "fixtures.mjs",
+          "persistence.mjs"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "TurnDot-Watch-Lab-Portable.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TurnDot Watch Lab",
+      "artifactName": "TurnDot-Watch-Lab-Setup-1.0.0.exe",
+      "uninstallDisplayName": "TurnDot Watch Lab 1.0.0 Alpha"
+    }
+  }
+}

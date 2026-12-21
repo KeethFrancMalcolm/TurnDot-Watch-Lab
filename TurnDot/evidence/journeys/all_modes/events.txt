@@ -1,0 +1,126 @@
+wait 120
+m TD1|MAPS|HEAD NORTH|||21:04|
+wait 100
+shot step_00
+wait 80
+m TD1|WALK|RIGHT|120|m|18:42|Galle Road
+wait 100
+shot step_01
+wait 80
+m TD1|WALK|RIGHT|90|m|18:42|Galle Road
+wait 100
+shot step_02
+wait 80
+m TD1|WALK|RIGHT|60|m|18:42|Galle Road
+wait 100
+shot step_03
+wait 80
+m TD1|WALK|RIGHT|30|m|18:42|Galle Road
+wait 100
+shot step_04
+wait 80
+m TD1|WALK|STRAIGHT|85|m|18:42|Continue ahead
+wait 100
+shot step_05
+wait 80
+m TD1|WALK|STRAIGHT|65|m|18:42|Continue ahead
+wait 100
+shot step_06
+wait 80
+m TD1|WALK|STRAIGHT|45|m|18:42|Continue ahead
+wait 100
+shot step_07
+wait 80
+m TD1|WALK|STRAIGHT|25|m|18:42|Continue ahead
+wait 100
+shot step_08
+wait 80
+m TD1|WALK|LEFT|40|m|18:43|Flower Road
+wait 100
+shot step_09
+wait 80
+m TD1|WALK|LEFT|30|m|18:43|Flower Road
+wait 100
+shot step_10
+wait 80
+m TD1|WALK|LEFT|20|m|18:43|Flower Road
+wait 100
+shot step_11
+wait 80
+m TD1|WALK|LEFT|10|m|18:43|Flower Road
+wait 100
+shot step_12
+wait 80
+m TD1|DEMO|ARRIVED|||18:43|Trip complete
+wait 100
+shot step_13
+wait 80
+m TD1|TRANSIT|BOARD|||18:56|Bus to Fort
+wait 100
+shot step_14
+wait 80
+m TD1|TRANSIT|RIDE|3|stops|18:56|Fort Station
+wait 100
+shot step_15
+wait 80
+m TD1|TRANSIT|GET OFF AT|1|stop|18:57|Fort Station
+wait 100
+shot step_16
+wait 80
+m TD1|DEMO|ARRIVED|||18:57|Trip complete
+wait 100
+shot step_17
+wait 80
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+wait 100
+shot step_18
+wait 80
+m TD1|DRIVE|LEFT|340|m|19:05|Duplication Rd
+wait 100
+shot step_19
+wait 80
+m TD1|DRIVE|LEFT|225|m|19:05|Duplication Rd
+wait 100
+shot step_20
+wait 80
+m TD1|DRIVE|LEFT|115|m|19:05|Duplication Rd
+wait 100
+shot step_21
+wait 80
+m TD1|DRIVE|KEEP RIGHT|300|m|19:06|Keep right
+wait 100
+shot step_22
+wait 80
+m TD1|DRIVE|KEEP RIGHT|225|m|19:06|Keep right
+wait 100
+shot step_23
+wait 80
+m TD1|DRIVE|KEEP RIGHT|150|m|19:06|Keep right
+wait 100
+shot step_24
+wait 80
+m TD1|DRIVE|KEEP RIGHT|75|m|19:06|Keep right
+wait 100
+shot step_25
+wait 80
+m TD1|DRIVE|STRAIGHT|180|m|19:06|Continue ahead
+wait 100
+shot step_26
+wait 80
+m TD1|DRIVE|STRAIGHT|135|m|19:06|Continue ahead
+wait 100
+shot step_27
+wait 80
+m TD1|DRIVE|STRAIGHT|90|m|19:06|Continue ahead
+wait 100
+shot step_28
+wait 80
+m TD1|DRIVE|STRAIGHT|45|m|19:06|Continue ahead
+wait 100
+shot step_29
+wait 80
+m TD1|DEMO|ARRIVED|||19:06|Trip complete
+wait 100
+shot step_30
+wait 80
+b

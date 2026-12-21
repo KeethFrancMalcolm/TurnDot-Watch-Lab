@@ -1,0 +1,133 @@
+{
+  "version": "0.6.0",
+  "model": "wp3",
+  "sdk": "9545666ffc720017b4baa66c7fb672df612a4de6",
+  "hardware_test": false,
+  "radio_test": false,
+  "firmware_test": false,
+  "host": "community wp2-sim",
+  "cpu": "Unicorn Cortex-M4, SDK calls simulated",
+  "comparison": "All 466x466 RGB pixels except the simulator clock. The ARM output must leave its 88x32 area blank.",
+  "incompatible_abi_rejected": true,
+  "unexpected_screen_width_rejected": true,
+  "matches": 72,
+  "runs": [
+    {
+      "test": "navigation",
+      "matching_screens": [
+        "home",
+        "left",
+        "eta",
+        "new_eta",
+        "closer",
+        "eta_again",
+        "near",
+        "right",
+        "tap",
+        "auto_return",
+        "reroute",
+        "recovered",
+        "ended"
+      ],
+      "presents": 14,
+      "max_stack_bytes_observed": 968,
+      "return_code": 0,
+      "virtual_ms": 8510
+    },
+    {
+      "test": "connection",
+      "matching_screens": [
+        "live",
+        "same",
+        "still_fresh",
+        "timeout",
+        "no_revival",
+        "back",
+        "explicit_loss",
+        "connected",
+        "after_resume",
+        "resumed",
+        "bad",
+        "invalid",
+        "latest"
+      ],
+      "presents": 10,
+      "max_stack_bytes_observed": 968,
+      "return_code": 0,
+      "virtual_ms": 19360
+    },
+    {
+      "test": "demo",
+      "matching_screens": [
+        "walk_demo",
+        "countdown",
+        "demo_eta",
+        "override",
+        "no_demo"
+      ],
+      "presents": 5,
+      "max_stack_bytes_observed": 1080,
+      "return_code": 0,
+      "virtual_ms": 4670
+    },
+    {
+      "test": "phone_parser",
+      "matching_screens": [
+        "parsed_00",
+        "parsed_01",
+        "parsed_02",
+        "parsed_03",
+        "parsed_04",
+        "parsed_05",
+        "parsed_06",
+        "parsed_07",
+        "parsed_08",
+        "parsed_09"
+      ],
+      "presents": 11,
+      "max_stack_bytes_observed": 976,
+      "return_code": 0,
+      "virtual_ms": 1920
+    },
+    {
+      "test": "all_modes",
+      "matching_screens": [
+        "step_00",
+        "step_01",
+        "step_02",
+        "step_03",
+        "step_04",
+        "step_05",
+        "step_06",
+        "step_07",
+        "step_08",
+        "step_09",
+        "step_10",
+        "step_11",
+        "step_12",
+        "step_13",
+        "step_14",
+        "step_15",
+        "step_16",
+        "step_17",
+        "step_18",
+        "step_19",
+        "step_20",
+        "step_21",
+        "step_22",
+        "step_23",
+        "step_24",
+        "step_25",
+        "step_26",
+        "step_27",
+        "step_28",
+        "step_29",
+        "step_30"
+      ],
+      "presents": 32,
+      "max_stack_bytes_observed": 968,
+      "return_code": 0,
+      "virtual_ms": 5700
+    }
+  ]
+}

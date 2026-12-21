@@ -1,0 +1,59 @@
+wait 120
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+wait 100
+shot live
+wait 80
+wait 4500
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+wait 100
+shot same
+wait 80
+wait 11500
+wait 100
+shot still_fresh
+wait 80
+wait 450
+wait 100
+shot timeout
+wait 80
+c 1
+wait 100
+shot no_revival
+wait 80
+m TD1|DRIVE|RIGHT|100|m|19:06|Park St
+wait 100
+shot back
+wait 80
+m TD1|LOST
+wait 100
+shot explicit_loss
+wait 80
+m TD1|DRIVE|LEFT|225|m|19:06|Duplication Rd
+wait 100
+shot connected
+wait 80
+p
+wait 450
+p
+wait 100
+shot after_resume
+wait 80
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+wait 100
+shot resumed
+wait 80
+m TD1|DRIVE|LEFT|300|m|39:99|Street
+wait 100
+shot bad
+wait 80
+m TD1|WALK|FLY|80|m|16:20|Road
+wait 100
+shot invalid
+wait 80
+m TD1|DRIVE|LEFT|225|m|19:06|Duplication Rd
+m TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd
+m TD1|DRIVE|RIGHT|100|m|19:06|Park St
+wait 100
+shot latest
+wait 80
+b

@@ -1,0 +1,32 @@
+{"t":0,"ev":"start","app":"turndot","mode":"virtual"}
+{"t":0,"ev":"first_show","wall_ms":0.3}
+{"t":120,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd"}
+{"t":220,"ev":"shot","file":"build/journeys/connection/live.png","ok":true}
+{"t":4800,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd"}
+{"t":4900,"ev":"shot","file":"build/journeys/connection/same.png","ok":true}
+{"t":16580,"ev":"shot","file":"build/journeys/connection/still_fresh.png","ok":true}
+{"t":17210,"ev":"shot","file":"build/journeys/connection/timeout.png","ok":true}
+{"t":17290,"ev":"input","kind":"crown","delta":1}
+{"t":17390,"ev":"shot","file":"build/journeys/connection/no_revival.png","ok":true}
+{"t":17470,"ev":"msg","len":35,"text":"TD1|DRIVE|RIGHT|100|m|19:06|Park St"}
+{"t":17570,"ev":"shot","file":"build/journeys/connection/back.png","ok":true}
+{"t":17650,"ev":"msg","len":8,"text":"TD1|LOST"}
+{"t":17750,"ev":"shot","file":"build/journeys/connection/explicit_loss.png","ok":true}
+{"t":17830,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|225|m|19:06|Duplication Rd"}
+{"t":17930,"ev":"shot","file":"build/journeys/connection/connected.png","ok":true}
+{"t":18010,"ev":"pause"}
+{"t":18460,"ev":"resume"}
+{"t":18560,"ev":"shot","file":"build/journeys/connection/after_resume.png","ok":true}
+{"t":18640,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd"}
+{"t":18740,"ev":"shot","file":"build/journeys/connection/resumed.png","ok":true}
+{"t":18820,"ev":"msg","len":33,"text":"TD1|DRIVE|LEFT|300|m|39:99|Street"}
+{"t":18920,"ev":"shot","file":"build/journeys/connection/bad.png","ok":true}
+{"t":19000,"ev":"msg","len":28,"text":"TD1|WALK|FLY|80|m|16:20|Road"}
+{"t":19100,"ev":"shot","file":"build/journeys/connection/invalid.png","ok":true}
+{"t":19180,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|225|m|19:06|Duplication Rd"}
+{"t":19180,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd"}
+{"t":19180,"ev":"msg","len":35,"text":"TD1|DRIVE|RIGHT|100|m|19:06|Park St"}
+{"t":19280,"ev":"shot","file":"build/journeys/connection/latest.png","ok":true}
+{"t":19360,"ev":"input","kind":"button"}
+{"t":19360,"ev":"end","reason":"exit","code":0,"shows":10,"first_show_ms":0,"first_show_wall_ms":0.3,"wall_ms":42.8}
+{"t":19360,"ev":"shot","file":"build/journeys/connection/last.png","ok":true}

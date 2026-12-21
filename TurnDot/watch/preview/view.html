@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101112">
+<title>TurnDot · Watch 3 Pro simulator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101112;color:#f5f5f2;font:15px/1.4 system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;color-scheme:dark;--hot:#ff5b32;--muted:#bebfc0}
+main{width:min(100%,488px);padding:max(16px,env(safe-area-inset-top)) 20px max(16px,env(safe-area-inset-bottom))}
+header,footer,.row,.section{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{margin-bottom:18px}h1,.mono,.small{font-family:ui-monospace,"Roboto Mono",monospace;font-weight:400;margin:0}h1{font-size:25px;letter-spacing:1.4px}h1 i,.accent{font-style:normal;color:var(--hot)}.mono{font-size:12px;letter-spacing:1.1px}.small{font-size:11px;letter-spacing:.65px;color:var(--muted)}
+button{appearance:none;border:none;background:#262728;border-radius:38px;color:inherit;font:inherit;padding:0 10px;min-height:46px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background-color .16s,transform .1s}
+button[aria-pressed=true],button.primary{color:#0c0d0e;background:var(--hot);font-weight:550}
+button:active{transform:scale(.976)}button:disabled{opacity:.38;cursor:default}#face:disabled{opacity:1}button:focus-visible{outline:2px solid white;outline-offset:3px}
+.row button{flex:1;white-space:nowrap} .switch{display:flex;align-items:center;justify-content:center;gap:7px}
+#watch{position:relative;margin:19px auto 12px;width:min(88%,362px,43svh);min-width:min(248px,88%);aspect-ratio:1;isolation:isolate}
+#face{display:block;position:relative;padding:0;width:100%;height:100%;border-radius:50%;background:conic-gradient(from -35deg,#9c9fa0,#fafbf8 17%,#929394 32%,#ecece5 49%,#525354 64%,#dbdbd9 81%,#9c9fa0);box-shadow:0 8px 21px #0008,inset 1px 2px 3px #fff9,inset -2px -2px 5px #161716c4}
+canvas{position:absolute;top:3.8%;left:3.8%;width:92.4%;height:92.4%;border-radius:50%;background:black;box-shadow:0 0 3px 2px #1213149c}
+#knob{position:absolute;z-index:-1;transform:rotate(-29deg);right:3.5%;top:16.7%;height:12.4%;width:8.9%;border-radius:20%;background:repeating-linear-gradient(#898a87 0px,#ddd 1px,#9a9a99 2px,#666 3px);box-shadow:inset -2px 0 4px #3339}
+#guide{margin:13px auto 15px;color:var(--muted);font-size:13px;text-align:center;min-height:20px}
+.section{margin-top:18px;padding:14px 1px 12px;border-top:1px solid #353638}
+#state{font-family:ui-monospace,monospace;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+#state:before{content:"";display:inline-block;background:var(--hot);width:7px;height:7px;border-radius:50%;margin-right:7px}
+#state.off:before{background:#999}
+footer{justify-content:center;margin-top:17px;color:var(--muted);text-align:center;font-size:12px}
+#steps{margin-top:9px}.primary{flex:1.2!important}svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;fill:none}
+#issue{color:#ffb49e}#crown button{background:#1b1c1d;border:1px solid #353637}
+#crown button[aria-pressed=true]{border-color:#ededed;color:#141416;background:#eee}
+@media(max-width:355px){main{padding-inline:13px}button{font-size:13px}header{margin-bottom:12px}.row{gap:6px}}
+@media(min-width:780px) and (min-height:580px){body{background:#0c0d0e}main{border:1px solid #252627;background:#111213;border-radius:36px;padding:25px 29px;margin:20px auto}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style></head>
+<body><main>
+<header><h1>TURN<i>·</i>DOT</h1><span class="mono accent">WATCH SIM / 0.6.0</span></header>
+<div class="row" role="group" aria-label="Travel mode" id="mode">
+<button data-mode="0">Walking</button><button data-mode="1">Transit</button><button data-mode="2" aria-pressed="true">Driving</button></div>
+<div id="watch"><div id="knob"></div><button id="face" aria-label="Tap the watch to switch between turn and arrival"><canvas id="screen" width="466" height="466"></canvas></button></div>
+<p id="guide">Tap the face or use the crown controls.</p>
+<div id="crown" class="row" role="group" aria-label="Crown rotation">
+<button id="turn" class="switch" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8 M3 4v6h6"/></svg>Turn</button>
+<button id="arrival" class="switch" aria-pressed="false">Arrival<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10a9 9 0 1 0-2 8 M21 4v6h-6"/></svg></button></div>
+<div class="section"><span class="small">SIMULATED PHONE</span><span id="state" role="status">Connected</span></div>
+<div class="row"><button class="primary" id="auto">Run trip</button><button id="step">Next cue</button></div>
+<div class="row" id="steps"><button id="reroute">Reroute</button><button id="link">Cut updates</button></div>
+<footer>Offline samples only · No Bluetooth or GPS</footer>
+<p id="issue" hidden></p>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+try {
+ const app=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob('WASM_HERE'),c=>c.charCodeAt(0)))).exports;
+ const ctx=el('screen').getContext('2d',{alpha:false});
+ const enc=new TextEncoder();
+ const T=(mode,action,n,unit,eta,street)=>['TD1',mode,action,n,unit,eta,street].join('|');
+ const road=(mode,act,nums,eta,street)=>nums.map(n=>T(mode,act,n,'m',eta,street));
+ const trips=[
+ [...road('WALK','RIGHT',[120,90,60,30],'18:42','Galle Road'),...road('WALK','STRAIGHT',[85,45,25],'18:42','Continue ahead'),...road('WALK','LEFT',[40,20,10],'18:43','Flower Road'),T('WALK','ARRIVED','','','18:43','Trip complete')],
+ [T('TRANSIT','BOARD','','','18:56','Bus to Fort'),T('TRANSIT','RIDE','3','stops','18:56','Fort Station'),T('TRANSIT','RIDE','2','stops','18:56','Fort Station'),T('TRANSIT','GET OFF AT','1','stop','18:57','Fort Station'),T('TRANSIT','ARRIVED','','','18:57','Fort Station')],
+ [...road('DRIVE','LEFT',[450,340,225],'19:05','Duplication Rd'),...road('DRIVE','LEFT',[115,25],'19:06','Duplication Rd'),...road('DRIVE','KEEP RIGHT',[300,150,75],'19:06','Keep right'),...road('DRIVE','STRAIGHT',[180,90,45],'19:06','Continue ahead'),T('DRIVE','ARRIVED','','','19:06','Trip complete')]
+ ];
+ const alternates=[
+ [...road('WALK','LEFT',[100,70,20],'18:45','Park St'),...trips[0].slice(-4).map(s=>s.replace('18:43','18:45'))],
+ [T('TRANSIT','BOARD','','','19:02','Bus to Pettah'),T('TRANSIT','RIDE','2','stops','19:02','Pettah'),T('TRANSIT','GET OFF AT','1','stop','19:02','Pettah'),T('TRANSIT','ARRIVED','','','19:02','Pettah')],
+ [...road('DRIVE','RIGHT',[300,180,90,25],'19:08','Park St'),...road('DRIVE','STRAIGHT',[210,90,20],'19:08','Galle Road'),T('DRIVE','ARRIVED','','','19:08','Trip complete')]
+ ];
+ let mode=2,alt=false,index=0,auto=false,cut=false,rerouting=0,next=0,last=0,lastGuide='',detail=false;
+ const now=()=>Math.floor(performance.now()),route=()=>(alt?alternates:trips)[mode],end=()=>index===route().length-1;
+ const button=(id,txt)=>{if(el(id).textContent!==txt)el(id).textContent=txt};
+ function paint(kind,str=''){
+  const bytes=enc.encode(str);
+  if(bytes.length>128)throw new Error('Frame too long');
+  new Uint8Array(app.memory.buffer,app.input(),128).set(bytes);
+  if(app.event(kind,now(),bytes.length)){
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(app.memory.buffer,app.pixels(),466*466*4),466,466),0,0);
+  }
+  detail=!!app.detail();
+  el('arrival').setAttribute('aria-pressed',String(detail));el('turn').setAttribute('aria-pressed',String(!detail));
+ }
+ function send(){last=now();paint(7,route()[index]);if(end())auto=false;}
+ function select(m){
+   mode=m;index=0;cut=false;alt=false;auto=false;rerouting=0;paint(0);send();sync();
+ }
+ function sync(){
+  const n=now(),lost=cut&&n-last>=12000;
+  const blocked=!!rerouting||lost;
+  document.querySelectorAll('#mode button').forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
+  el('state').classList.toggle('off',cut);
+  button('state',cut?(lost?'Updates lost':('Timeout in '+Math.ceil((12000-(n-last))/1000)+'s')):rerouting?'Rerouting':'Connected');
+  button('link',cut?'Reconnect':'Cut updates');
+  button('auto',auto?'Pause trip':end()?'Replay trip':'Run trip');button('step',end()?'Restart':'Next cue');
+  ['step','auto','reroute'].forEach(id=>el(id).disabled=!!rerouting||cut);
+  ['turn','arrival','face'].forEach(id=>el(id).disabled=blocked);
+  el('link').disabled=!!rerouting;
+  const guide=lost?'Old cue cleared. Reconnect for a fresh update.':cut?'Updates paused. The last cue expires in 12 seconds.':rerouting?'Clearing the old turn while the route changes.':detail?'The arrow returns automatically after 6 seconds.':end()?'Trip complete. Replay or pick another mode.':auto?'Cue '+(index+1)+' of '+route().length+'  ·  Tap the face for arrival time.':'Tap the face or use the crown controls.';
+  if(guide!==lastGuide){button('guide',guide);lastGuide=guide;}
+  el('face').setAttribute('aria-label',blocked?guide:route()[index].split('|').slice(1).join(' ')+'. Tap to change view.');
+ }
+ function advance(){index=(index+1)%route().length;send();next=now()+2000;sync()}
+ const change=k=>{if(!el('face').disabled){paint(k);sync()}};
+ el('turn').onclick=()=>change(2);el('arrival').onclick=()=>change(3);
+ el('face').onclick=()=>change(1);
+ el('face').addEventListener('wheel',e=>{e.preventDefault();change(e.deltaY>0?3:2)},{passive:false});
+ window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')change(2);if(e.key==='ArrowRight')change(3)});
+ document.querySelectorAll('#mode button').forEach((b,i)=>b.onclick=()=>select(i));
+ el('auto').onclick=()=>{if(end()){index=0;send()}auto=!auto;next=now()+1750;sync()};
+ el('step').onclick=advance;
+ el('link').onclick=()=>{if(!cut)send();cut=!cut;auto=false;if(!cut)send();sync()};
+ el('reroute').onclick=()=>{paint(7,'TD1|REROUTE');rerouting=now()+1800;sync()};
+ function tick(){
+   const t=now();
+   if(rerouting){
+     if(t>=rerouting){alt=!alt;index=0;rerouting=0;send();next=t+2500;}
+   }else if(!cut&&auto&&t>=next)advance();
+   else if(!cut&&t-last>=4000)send();
+   paint(9);sync()
+ }
+ select(2);setInterval(tick,150);
+} catch(error){el('issue').hidden=false;el('issue').textContent='Open this file in Chrome or Firefox to run the watch simulator.';console.error(error)}
+</script></main></body></html>

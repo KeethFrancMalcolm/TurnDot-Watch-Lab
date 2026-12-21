@@ -1,0 +1,26 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=TurnDot Prototype
+Signer #1 certificate SHA-256 digest: 697bfafa600838432ea6ce9f57d8fa8054dbdd57baac6e946563720d901a15ec
+Signer #1 certificate SHA-1 digest: aa2aa8acda66bd7c860d37e2f87576d3460629c1
+Signer #1 certificate MD5 digest: d3eafab49eafa4b88f65787115d919bd
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 593f25d7e677f03f06f2df8b1da993dfc3c84d201a14a13663bc9ed1d63ff616
+Signer #1 public key SHA-1 digest: ea1ccfc8335110802c72aada695ce209d1797d26
+Signer #1 public key MD5 digest: 0d8bf9b34248d63823f47fc1ae736eb5
+package: lk.turndot
+uses-permission: name='android.permission.BLUETOOTH' maxSdkVersion='30'
+uses-permission: name='android.permission.BLUETOOTH_CONNECT'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+package: name='lk.turndot' versionCode='7' versionName='0.6.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+sdkVersion:'28'
+targetSdkVersion:'36'
+native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64'
+16 KiB native alignment verified. Matching 0.4.0 signing certificate, package and permission list.

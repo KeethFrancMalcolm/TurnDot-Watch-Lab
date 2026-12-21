@@ -1,0 +1,18 @@
+262 checks passed.
+
+running 12 tests
+test face::tests::strict_packets ... ok
+test trip::tests::override_and_urgency ... ok
+test trip::tests::pause_clears ... ok
+test trip::tests::clock_wrap ... ok
+test trip::tests::all_samples ... ok
+test trip::tests::live_wins ... ok
+test trip::tests::reject_clears ... ok
+test trip::tests::relative_deadlines ... ok
+test wire::tests::bad_and_short ... ok
+test wire::tests::ordering ... ok
+test wire::tests::pause_and_old_sessions ... ok
+test wire::tests::stale_packets ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

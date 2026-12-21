@@ -1,0 +1,1 @@
+JNI sender checks passed. Covered missing, mismatched and late replies, freshness, limits and session reset.

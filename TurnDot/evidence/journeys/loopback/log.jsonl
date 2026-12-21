@@ -1,0 +1,18 @@
+{"t":0,"ev":"start","app":"turndot","mode":"realtime"}
+{"t":0,"ev":"first_show","wall_ms":0.5}
+{"t":0,"ev":"msg","len":28,"text":"TD1|MAPS|HEAD NORTH|||21:04|"}
+{"t":855,"ev":"shot","file":"build/journeys/loopback/check_0.png","ok":true}
+{"t":869,"ev":"msg","len":33,"text":"TD1|MAPS|LEFT|300|m|21:22|Park St"}
+{"t":1718,"ev":"shot","file":"build/journeys/loopback/check_1.png","ok":true}
+{"t":1732,"ev":"msg","len":32,"text":"TD1|MAPS|LEFT|90|m|21:23|Park St"}
+{"t":2554,"ev":"shot","file":"build/journeys/loopback/check_2.png","ok":true}
+{"t":2561,"ev":"msg","len":37,"text":"TD1|MAPS|RIGHT|25|m|21:23|Flower Road"}
+{"t":3403,"ev":"shot","file":"build/journeys/loopback/check_3.png","ok":true}
+{"t":3409,"ev":"msg","len":11,"text":"TD1|REROUTE"}
+{"t":4271,"ev":"shot","file":"build/journeys/loopback/check_4.png","ok":true}
+{"t":4277,"ev":"msg","len":43,"text":"TD1|TRANSIT|GET OFF AT|||18:57|Fort Station"}
+{"t":5105,"ev":"shot","file":"build/journeys/loopback/check_5.png","ok":true}
+{"t":17410,"ev":"shot","file":"build/journeys/loopback/stale.png","ok":true}
+{"t":17550,"ev":"input","kind":"button"}
+{"t":17551,"ev":"end","reason":"exit","code":0,"shows":8,"first_show_ms":0,"first_show_wall_ms":0.5,"wall_ms":17551.0}
+{"t":17558,"ev":"shot","file":"build/journeys/loopback/last.png","ok":true}

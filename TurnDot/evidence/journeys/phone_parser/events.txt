@@ -1,0 +1,42 @@
+wait 120
+m TD1|MAPS|HEAD NORTH|||21:04|
+wait 100
+shot parsed_00
+wait 80
+m TD1|MAPS|LEFT|300|m|21:22|Park St
+wait 100
+shot parsed_01
+wait 80
+m TD1|MAPS|LEFT|90|m|21:23|Park St
+wait 100
+shot parsed_02
+wait 80
+m TD1|MAPS|RIGHT|25|m|21:23|Flower Road
+wait 100
+shot parsed_03
+wait 80
+m TD1|MAPS|U-TURN|150|m|21:24|Check Maps
+wait 100
+shot parsed_04
+wait 80
+m TD1|TRANSIT|BOARD|||18:57|Bus to Fort
+wait 100
+shot parsed_05
+wait 80
+m TD1|TRANSIT|GET OFF AT|||18:57|Fort Station
+wait 100
+shot parsed_06
+wait 80
+m TD1|MAPS|2ND EXIT|75|m|--:--|Check Maps
+wait 100
+shot parsed_07
+wait 80
+m TD1|MAPS|KEEP LEFT|0.2|km|18:57|Check Maps
+wait 100
+shot parsed_08
+wait 80
+m TD1|MAPS|HEAD NORTHWEST|||--:--|Main Road
+wait 100
+shot parsed_09
+wait 80
+b

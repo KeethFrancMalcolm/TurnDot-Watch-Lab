@@ -1,0 +1,30 @@
+{"t":0,"ev":"start","app":"turndot","mode":"virtual"}
+{"t":0,"ev":"first_show","wall_ms":0.3}
+{"t":220,"ev":"shot","file":"build/journeys/navigation/home.png","ok":true}
+{"t":300,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd"}
+{"t":400,"ev":"shot","file":"build/journeys/navigation/left.png","ok":true}
+{"t":480,"ev":"input","kind":"crown","delta":1}
+{"t":580,"ev":"shot","file":"build/journeys/navigation/eta.png","ok":true}
+{"t":660,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|225|m|19:06|Duplication Rd"}
+{"t":760,"ev":"shot","file":"build/journeys/navigation/new_eta.png","ok":true}
+{"t":840,"ev":"input","kind":"crown","delta":-1}
+{"t":940,"ev":"shot","file":"build/journeys/navigation/closer.png","ok":true}
+{"t":1020,"ev":"input","kind":"crown","delta":1}
+{"t":1120,"ev":"shot","file":"build/journeys/navigation/eta_again.png","ok":true}
+{"t":1200,"ev":"msg","len":40,"text":"TD1|DRIVE|LEFT|25|m|19:06|Duplication Rd"}
+{"t":1300,"ev":"shot","file":"build/journeys/navigation/near.png","ok":true}
+{"t":1380,"ev":"input","kind":"crown","delta":1}
+{"t":1380,"ev":"msg","len":35,"text":"TD1|DRIVE|RIGHT|100|m|19:06|Park St"}
+{"t":1480,"ev":"shot","file":"build/journeys/navigation/right.png","ok":true}
+{"t":1560,"ev":"input","kind":"touch_down","x":233,"y":233}
+{"t":1660,"ev":"shot","file":"build/journeys/navigation/tap.png","ok":true}
+{"t":7890,"ev":"shot","file":"build/journeys/navigation/auto_return.png","ok":true}
+{"t":7970,"ev":"msg","len":11,"text":"TD1|REROUTE"}
+{"t":8070,"ev":"shot","file":"build/journeys/navigation/reroute.png","ok":true}
+{"t":8150,"ev":"msg","len":41,"text":"TD1|DRIVE|LEFT|450|m|19:05|Duplication Rd"}
+{"t":8250,"ev":"shot","file":"build/journeys/navigation/recovered.png","ok":true}
+{"t":8330,"ev":"msg","len":8,"text":"TD1|STOP"}
+{"t":8430,"ev":"shot","file":"build/journeys/navigation/ended.png","ok":true}
+{"t":8510,"ev":"input","kind":"button"}
+{"t":8510,"ev":"end","reason":"exit","code":0,"shows":14,"first_show_ms":0,"first_show_wall_ms":0.3,"wall_ms":49.2}
+{"t":8510,"ev":"shot","file":"build/journeys/navigation/last.png","ok":true}
