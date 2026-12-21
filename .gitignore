@@ -12,3 +12,6 @@ __pycache__/
 .vitest/
 artifacts-out/
 upstream/cmf-watch-utils/firmware/
+# External repositories
+/upstream/cmf-watch-sdk/
+/upstream/cmf-watch-utils/
