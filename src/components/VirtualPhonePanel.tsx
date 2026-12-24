@@ -240,6 +240,7 @@ export const VirtualPhonePanel: React.FC<VirtualPhonePanelProps> = ({
           </button>
           <button
             type="button"
+            data-testid="route-next-btn"
             onClick={onPlaybackNext}
             className="rounded-full border border-lab-border bg-lab-raised p-1.5 text-lab-text hover:border-lab-muted"
             title="Next instruction"

@@ -6,6 +6,8 @@ import type { LabSettings } from '../shared/types';
 import { ArmWorkerManager } from './armWorkerManager';
 import { LoopbackAssetServer } from './loopbackServer';
 import { StockResourceManager } from './stockManager';
+import { Wp3AppsManager } from './wp3AppsManager';
+import { SoundStudioManager } from './soundManager';
 
 const DEFAULT_SETTINGS: LabSettings = {
   lowResourceMode: false,
@@ -80,9 +82,12 @@ function resolveWorkerCommand(): { command: string; args: string[]; cwd: string 
 let mainWindow: BrowserWindow | null = null;
 let splashWindow: BrowserWindow | null = null;
 let stockManager: StockResourceManager;
+let wp3AppsManager: Wp3AppsManager;
+let soundManager: SoundStudioManager;
 let assetServer: LoopbackAssetServer;
 let armWorker: ArmWorkerManager;
 let activeDownloadAbort: AbortController | null = null;
+let activeWp3AppsAbort: AbortController | null = null;
 let lastCpuUsage = process.cpuUsage();
 let lastCpuTime = Date.now();
 
@@ -132,7 +137,7 @@ function createSplash(): BrowserWindow {
   });
   const html = `<!doctype html><html><body style="margin:0;background:#0D0E10;color:#F5F5F2;font-family:'Cascadia Mono',monospace;display:flex;flex-direction:column;justify-content:center;align-items:center;height:100vh;border:1px solid #2C2E33;box-sizing:border-box;user-select:none;">
     <div style="font-size:26px;letter-spacing:5px;font-weight:600;">TURN<span style="color:#FF542E;">·</span>DOT</div>
-    <div style="font-size:11px;letter-spacing:4px;color:#A0A0A5;margin-top:6px;">WATCH LAB · 1.0.0 ALPHA</div>
+    <div style="font-size:11px;letter-spacing:4px;color:#A0A0A5;margin-top:6px;">WATCH LAB · 1.1.0</div>
     <div style="margin-top:26px;width:220px;height:2px;background:#232528;overflow:hidden;border-radius:2px;">
       <div style="width:45%;height:100%;background:#FF542E;animation:s 1.1s ease-in-out infinite;"></div>
     </div>
@@ -181,6 +186,11 @@ function createMainWindow(): BrowserWindow {
   });
 
   win.webContents.on('render-process-gone', (_event, details) => {
+    console.error(`[main] render-process-gone: reason=${details.reason} exitCode=${details.exitCode}`);
+    if (process.argv.some((a) => a.startsWith('--smoke-capture='))) {
+      app.exit(2);
+      return;
+    }
     if (details.reason !== 'clean-exit') {
       dialog.showErrorBox(
         'TurnDot Watch Lab — Renderer Recovery',
@@ -206,7 +216,7 @@ function registerIpcHandlers(): void {
   const bundledTurnDot = path.join(resolveBundledAppsDir(), 'TurnDot-0.6.0.wp2app');
 
   ipcMain.handle('lab:app-info', () => ({
-    version: '1.0.0-alpha',
+    version: '1.1.0',
     isPackaged: app.isPackaged,
     serverBaseUrl: assetServer.baseUrl,
     authToken: assetServer.authToken,
@@ -258,6 +268,92 @@ function registerIpcHandlers(): void {
   ipcMain.handle('stock:reset-snapshots', async () => {
     await stockManager.resetAllSnapshots();
     return stockManager.getStatus();
+  });
+
+  // WP3 Apps Mode (Patched 1.0.1.77-wp3.2 + WP3 App Loader + /WP2APPS/ slots)
+  ipcMain.handle('wp3apps:status', () => wp3AppsManager.getStatus());
+  ipcMain.handle('wp3apps:download', async () => {
+    if (activeWp3AppsAbort) activeWp3AppsAbort.abort();
+    activeWp3AppsAbort = new AbortController();
+    try {
+      return await wp3AppsManager.downloadAndPrepare((progress) => {
+        mainWindow?.webContents.send('wp3apps:download-progress', progress);
+      }, activeWp3AppsAbort.signal);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      mainWindow?.webContents.send('wp3apps:download-progress', { stage: 'error', message: msg });
+      throw err;
+    } finally {
+      activeWp3AppsAbort = null;
+    }
+  });
+  ipcMain.handle('wp3apps:cancel-download', () => {
+    activeWp3AppsAbort?.abort();
+    activeWp3AppsAbort = null;
+  });
+  ipcMain.handle('wp3apps:import-firmware', async () => {
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Select Patched Watch 3 Pro (jx402_08) AOTA Firmware (.bin)',
+      filters: [{ name: 'Watch 3 Pro Firmware Package', extensions: ['bin'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    return wp3AppsManager.importLocalFirmware(res.filePaths[0]);
+  });
+  ipcMain.handle('wp3apps:import-loader', async () => {
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Select Watch 3 Pro App Loader (.wp2app)',
+      filters: [{ name: 'WP3 App Loader Package', extensions: ['wp2app'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    return wp3AppsManager.importLocalLoader(res.filePaths[0]);
+  });
+  ipcMain.handle('wp3apps:add-slot', async (_ev, pkgPath?: string) => {
+    if (pkgPath) return wp3AppsManager.addAppSlot(pkgPath);
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Add Watch 3 Pro Application (.wp2app) to Virtual Storage',
+      filters: [{ name: 'CMF Watch App Package', extensions: ['wp2app'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    return wp3AppsManager.addAppSlot(res.filePaths[0]);
+  });
+  ipcMain.handle('wp3apps:remove-slot', (_ev, slotIndex: number) => wp3AppsManager.removeAppSlot(Number(slotIndex)));
+  ipcMain.handle('wp3apps:reset-slots', () => wp3AppsManager.resetSlotsToTurnDot());
+  ipcMain.handle('wp3apps:clear-cache', () => wp3AppsManager.clearCache());
+
+  // Experimental Sound Studio (WP2ACT virtual ringtone bank, emulator-only)
+  ipcMain.handle('sound:status', () => soundManager.getStatus());
+  ipcMain.handle('sound:set-use-custom', (_ev, enabled: boolean) => soundManager.setUseCustomBank(Boolean(enabled)));
+  ipcMain.handle('sound:restore-all', () => soundManager.restoreAllStockSounds());
+  ipcMain.handle('sound:pick-audio', async () => {
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Import Audio File for Emulator Ringtone Studio',
+      filters: [{ name: 'Audio Files', extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a', 'aac', 'webm'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const filePath = res.filePaths[0];
+    const st = await fsp.stat(filePath);
+    if (st.size > 32 * 1024 * 1024) {
+      throw new Error('Selected audio file exceeds 32 MiB safety limit.');
+    }
+    const buf = await fsp.readFile(filePath);
+    return {
+      name: path.basename(filePath),
+      bytesBase64: buf.toString('base64'),
+    };
+  });
+  ipcMain.handle('sound:save-wav', async (_ev, defaultName: string, wavBase64: string) => {
+    const safeName = path.basename(defaultName || 'wp3-ringtone-16k.wav');
+    const res = await dialog.showSaveDialog(mainWindow!, {
+      defaultPath: safeName,
+      filters: [{ name: 'WAV Audio (16 kHz Mono)', extensions: ['wav'] }],
+    });
+    if (res.canceled || !res.filePath) return null;
+    await fsp.writeFile(res.filePath, Buffer.from(wavBase64, 'base64'));
+    return res.filePath;
   });
 
   // Mode B TurnDot ARM Cortex-M4 worker handlers
@@ -366,7 +462,9 @@ async function runSmokeCaptureIfRequested(win: BrowserWindow): Promise<void> {
   await fsp.mkdir(outDir, { recursive: true });
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   win.webContents.on('console-message', (_ev, level, message) => {
-    if (level >= 2) console.error(`[renderer-console:${level}] ${message}`);
+    if (level >= 1 || message.includes('QEMU') || message.includes('BLE') || message.includes('WP3')) {
+      console.error(`[renderer-console:${level}] ${message}`);
+    }
   });
 
   await new Promise<void>((resolve) => {
@@ -481,12 +579,168 @@ async function runSmokeCaptureIfRequested(win: BrowserWindow): Promise<void> {
         const btn = document.querySelector('[data-testid="crown-press"]');
         if (btn) {
           btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-          setTimeout(() => btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })), 140);
+          setTimeout(() => btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })), 420);
         }
       })()
     `);
     await sleep(3000);
     await capture('07-stock-watch3pro-menu.png');
+  }
+
+  // Live v1.1.0 verification: genuine WP3 Apps (1.0.1.77-wp3.2 + WP3 App Loader + TurnDot + Virtual BLE + Sound Studio)
+  if (process.argv.includes('--smoke-wp3-apps')) {
+    const logStep = (msg: string) => console.log(`[smoke-wp3-apps] ${msg}`);
+    const pressCrown = async (holdMs = 450) => {
+      await win.webContents.executeJavaScript(`
+        (function(){
+          const btn = document.querySelector('[data-testid="crown-press"]');
+          if (btn) {
+            btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }));
+            setTimeout(() => btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 1 })), ${holdMs});
+          }
+        })()
+      `);
+    };
+    const tapWatch = async (guestX: number, guestY: number, holdMs = 260) => {
+      await win.webContents.executeJavaScript(`
+        (function(){
+          const c = document.querySelector('canvas');
+          if (!c) return;
+          const r = c.getBoundingClientRect();
+          const cx = r.left + (${guestX} / 466) * r.width;
+          const cy = r.top + (${guestY} / 466) * r.height;
+          c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 7, clientX: cx, clientY: cy }));
+          setTimeout(() => {
+            c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 7, clientX: cx, clientY: cy }));
+          }, ${holdMs});
+        })()
+      `);
+    };
+
+    // Exercise Sound Studio UI + custom WP2ACT bank save & restore first
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="nav-sound"]')?.click()`);
+    await sleep(1400);
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="sound-synth-glyph"]')?.click()`);
+    await sleep(600);
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="sound-apply-slot-btn"]')?.click()`);
+    await sleep(1200);
+    await capture('10-sound-studio-custom.png');
+    logStep('Sound Studio custom WP2ACT bank saved for slot #5 (ring1.act)');
+
+    // Navigate to Stock Emulator tab & prepare WP3 Apps bundle if needed
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="nav-stock"]')?.click()`);
+    await sleep(700);
+    const needPrepare = await win.webContents.executeJavaScript(
+      `Boolean(document.querySelector('[data-testid="wp3-apps-download-btn"]'))`
+    );
+    if (needPrepare) {
+      logStep('Downloading & unpacking Watch 3 Pro patched firmware 1.0.1.77-wp3.2 + WP3 App Loader...');
+      await win.webContents.executeJavaScript(`document.querySelector('[data-testid="wp3-apps-download-btn"]')?.click()`);
+      for (let i = 0; i < 60; i++) {
+        await sleep(2000);
+        const readyBtn = await win.webContents.executeJavaScript(
+          `Boolean(document.querySelector('[data-testid="wp3-apps-boot-btn"]'))`
+        );
+        if (readyBtn) break;
+      }
+    }
+
+    logStep('Booting Watch 3 Pro 1.0.1.77-wp3.2 + WP3 App Loader + TurnDot-0.6.0 + Virtual BLE HCI...');
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="wp3-apps-boot-btn"]')?.click()`);
+
+    // Wait up to 150s for BOTH watch face (view 16 painted) AND Virtual BLE stub ready
+    let faceReady = false;
+    let bleReady = false;
+    for (let i = 0; i < 75; i++) {
+      await sleep(2000);
+      const state = (await win.webContents.executeJavaScript(`
+        (function(){
+          const face = Boolean(document.querySelector('[data-stock-rendered="true"]'));
+          const bleCard = document.querySelector('[data-testid="virtual-ble-card"]');
+          const ble = bleCard?.getAttribute('data-ble-ready') === 'true';
+          const text = bleCard?.textContent || '';
+          const headerText = document.querySelector('header')?.textContent || '';
+          return { face, ble, text, headerText };
+        })()
+      `)) as { face: boolean; ble: boolean; text: string; headerText: string };
+      faceReady = state.face;
+      bleReady = state.ble;
+      if (i <= 4 || i % 5 === 0 || (faceReady && bleReady)) {
+        logStep(`wait t=${(i + 1) * 2}s face=${faceReady} ble=${bleReady} hdr=${state.headerText.slice(-26)} info=${state.text.slice(0, 110)}`);
+      }
+      if (faceReady && bleReady) {
+        await sleep(3000);
+        break;
+      }
+    }
+    logStep(`Boot result: faceReady=${faceReady}, bleReady=${bleReady}`);
+    await capture('11-wp3-apps-watchface.png');
+
+    // Step 2: Press virtual crown -> open Watch 3 Pro app menu
+    logStep('Step 2: Pressing virtual crown to open Watch 3 Pro app menu...');
+    await pressCrown(500);
+    await sleep(6000);
+    await capture('12-wp3-apps-menu.png');
+
+    // Step 3: Tap "Apps" entry at top of Watch 3 Pro app list (List View row 0 at x=220, y=118)
+    logStep('Step 3: Tapping Apps entry (220, 118) to launch WP3 App Loader...');
+    await tapWatch(220, 118, 350);
+    await sleep(6000);
+    await capture('13-wp3-app-loader.png');
+
+    // Step 4: Tap TurnDot entry inside WP3 App Loader (row 0 centre from wp2-loader menu.rs: x=200, y=180)
+    logStep('Step 4: Tapping TurnDot (200, 180) inside WP3 App Loader...');
+    await tapWatch(200, 180, 350);
+    await sleep(6000);
+    const slotAfterTap = await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="virtual-ble-card"]')?.getAttribute('data-running-slot') || 'unknown'`
+    );
+    logStep(`After TurnDot tap: runningSlot=${slotAfterTap}`);
+    await capture('14-wp3-turndot-launched.png');
+
+    // Steps 5-6: Switch right sidebar to Virtual Phone Companion (Navigation) and send live cues over Virtual BLE!
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="nav-navigation"]')?.click()`);
+    await sleep(1000);
+    logStep('Step 5: Sending first TurnDot navigation cue (DRIVE LEFT 450m Duplication Rd ETA 19:05) over Virtual BLE...');
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="sim-send-cue"]')?.click()`);
+    await sleep(3000);
+    await capture('15-wp3-turndot-nav-cue1.png');
+
+    logStep('Step 6: Advancing synthetic route to Step 5 (DRIVE RIGHT 160m Marine Drive ETA 19:07) over Virtual BLE...');
+    for (let s = 0; s < 4; s++) {
+      await win.webContents.executeJavaScript(`document.querySelector('[data-testid="route-next-btn"]')?.click()`);
+      await sleep(1400);
+    }
+    await sleep(2200);
+    await capture('16-wp3-turndot-nav-cue2.png');
+
+    // Step 7-8: Press crown to exit TurnDot cleanly back to Watch 3 Pro UI without rebooting
+    logStep('Step 7: Pressing virtual crown to exit TurnDot back to WP3 App Loader...');
+    await pressCrown(500);
+    await sleep(5000);
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="nav-stock"]')?.click()`);
+    await sleep(1500);
+    const slotAfterExit = await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="virtual-ble-card"]')?.getAttribute('data-running-slot') || 'unknown'`
+    );
+    logStep(`Step 7 complete: runningSlot=${slotAfterExit} (expected 255 = exited cleanly)`);
+
+    logStep('Step 8: Pressing virtual crown again to return to original Watch 3 Pro watch face without rebooting...');
+    await pressCrown(500);
+    await sleep(5000);
+    const bleAfterExit = await win.webContents.executeJavaScript(
+      `document.querySelector('[data-testid="virtual-ble-card"]')?.textContent || ''`
+    );
+    logStep(`Step 8 complete: card=${bleAfterExit}`);
+    await capture('17-wp3-after-crown-exit.png');
+
+    // Step 9: Open Watch 3 Pro app menu and launch stock Exercise app (row 1 at x=233, y=215) to confirm stock OS remains intact
+    logStep('Step 9: Opening Watch 3 Pro stock Exercise app to confirm stock OS works without reboot...');
+    await pressCrown(500);
+    await sleep(6500);
+    await tapWatch(233, 215, 350);
+    await sleep(6000);
+    await capture('18-wp3-stock-app-working.png');
   }
 
   app.quit();
@@ -522,16 +776,24 @@ app.whenReady().then(async () => {
   });
 
   stockManager = new StockResourceManager(app.getPath('userData'));
+  armWorker = new ArmWorkerManager(resolveWorkerCommand);
+  const bundledTurnDot = path.join(resolveBundledAppsDir(), 'TurnDot-0.6.0.wp2app');
+  wp3AppsManager = new Wp3AppsManager(app.getPath('userData'), bundledTurnDot, armWorker);
+  soundManager = new SoundStudioManager(
+    app.getPath('userData'),
+    path.join(stockManager.baseDir, 'fixtures', 'stock-audio.bin')
+  );
   assetServer = new LoopbackAssetServer({
     rendererDistDir: resolveRendererDistDir(),
     upstreamWebDir: resolveUpstreamWebDir(),
     bundledAppsDir: resolveBundledAppsDir(),
     stockManager,
+    wp3AppsManager,
+    soundManager,
     allowDevOrigin: devUrl ? new URL(devUrl).origin : undefined,
   });
   const baseUrl = await assetServer.start();
   stockManager.setServerBaseUrl(baseUrl);
-  armWorker = new ArmWorkerManager(resolveWorkerCommand);
 
   registerIpcHandlers();
 
@@ -544,6 +806,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', async () => {
   activeDownloadAbort?.abort();
+  activeWp3AppsAbort?.abort();
   await armWorker?.dispose();
   await assetServer?.stop();
   app.quit();

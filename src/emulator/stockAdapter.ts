@@ -6,7 +6,14 @@
  * DAC PCM speaker playback, motor event polling, and NOR/NAND snapshot capture decoupled from UI code.
  */
 
-import type { HardwareSimState } from '../../shared/types';
+import type { HardwareSimState, StockBootVariant, Wp3InstalledSlot } from '../../shared/types';
+import {
+  installWp3AppFilesInPlace,
+  stageWp3Nor,
+  validateWp3AppPackage,
+  type StagedAppPackage,
+} from './wp3AppsStorage';
+import { VirtualBleHciController, type VirtualBleStatus } from './virtualBleHci';
 
 export interface StockAdapterCallbacks {
   onStatus: (state: StockEngineState, message: string) => void;
@@ -15,6 +22,9 @@ export interface StockAdapterCallbacks {
   onMotor: (statusText: string, dutyPerMille: number, hz: number, rawLog: string) => void;
   onError: (message: string) => void;
   onWatchFaceReady?: () => void;
+  onBleStatus?: (status: VirtualBleStatus) => void;
+  onBleLog?: (level: 'info' | 'warn' | 'error' | 'success', message: string, detail?: string) => void;
+  onWp3AppEvent?: (ev: { seq: number; slot: number; data: Uint8Array }) => void;
 }
 
 export type StockEngineState = 'idle' | 'loading' | 'booting' | 'running' | 'halted' | 'error';
@@ -31,6 +41,10 @@ interface EmscriptenRuntime {
     close: (stream: unknown) => void;
     analyzePath: (path: string) => { exists: boolean };
     unlink: (path: string) => void;
+    makedev?: (ma: number, mi: number) => number;
+    registerDevice?: (dev: number, ops: Record<string, unknown>) => void;
+    mkdev?: (path: string, mode: number, dev?: number) => unknown;
+    ErrnoError?: new (errno: number) => Error;
   };
   ENV: Record<string, string>;
 }
@@ -80,6 +94,9 @@ export class StockWatch3ProAdapter {
   private snapshotSeq = 1;
   private lowResource = false;
   private nextFrameTick = 0;
+  private activeBootVariant: StockBootVariant = 'stock';
+  private bleController: VirtualBleHciController | null = null;
+  private bleDeviceMinor = 0;
 
   // Web Audio DAC speaker
   private speakerCtx: AudioContext | null = null;
@@ -101,6 +118,29 @@ export class StockWatch3ProAdapter {
 
   get frameCount(): number {
     return this.frames;
+  }
+
+  get bootVariant(): StockBootVariant {
+    return this.activeBootVariant;
+  }
+
+  get bleStatus(): VirtualBleStatus | null {
+    return this.bleController ? this.bleController.getStatus() : null;
+  }
+
+  async sendWp3AppMessage(
+    payload: Uint8Array,
+    slot = 0xff
+  ): Promise<{ ok: boolean; statusCode: number; statusName: string }> {
+    if (!this.bleController || !this.isRunning) {
+      return { ok: false, statusCode: -1, statusName: 'NOT_RUNNING' };
+    }
+    return this.bleController.sendAppMessage(payload, slot);
+  }
+
+  async pingWp3Stub(): Promise<{ runningSlot: number; appFlags: number } | null> {
+    if (!this.bleController || !this.isRunning) return null;
+    return this.bleController.pingStub();
   }
 
   setLowResource(enabled: boolean): void {
@@ -160,6 +200,9 @@ export class StockWatch3ProAdapter {
 
   async boot(options: {
     baseUrl: string;
+    bootVariant?: StockBootVariant;
+    wp3Slots?: Wp3InstalledSlot[];
+    enableVirtualBle?: boolean;
     snapshotId?: string;
     initialHardware: HardwareSimState;
     lowResourceMode?: boolean;
@@ -172,6 +215,9 @@ export class StockWatch3ProAdapter {
       throw new Error(msg);
     }
 
+    const variant: StockBootVariant = options.bootVariant ?? 'stock';
+    const enableBle = options.enableVirtualBle ?? variant === 'wp3-apps';
+    this.activeBootVariant = variant;
     this.lowResource = Boolean(options.lowResourceMode);
     this.halted = false;
     this.frames = 0;
@@ -187,13 +233,18 @@ export class StockWatch3ProAdapter {
     const cachePrefix = `${originBase}/stock-cache`;
 
     try {
-      this.cb.onStatus('loading', 'Loading local CMF Watch 3 Pro (1.0.1.77) virtual flash & WASM runtime...');
+      this.cb.onStatus(
+        'loading',
+        variant === 'wp3-apps'
+          ? 'Loading Watch 3 Pro (1.0.1.77-wp3.2) patched firmware, WP3 App Loader & virtual storage...'
+          : 'Loading local CMF Watch 3 Pro (1.0.1.77) virtual flash & WASM runtime...'
+      );
 
       const norUrl = options.snapshotId
         ? `${originBase}/stock-snapshots/${options.snapshotId}/nor.bin`
         : `${cachePrefix}/fixtures/nor.bin`;
 
-      const [nor, compat, nandId, appBin, wfcIndex, wasmRes] = await Promise.all([
+      const [baseNor, compat, nandId, appBin, wfcIndex, wasmRes] = await Promise.all([
         this.fetchBytes(norUrl, false),
         this.fetchBytes(`${cachePrefix}/fixtures/compat.bin`, false),
         this.fetchBytes(`${cachePrefix}/fixtures/nand-id.bin`, false),
@@ -203,6 +254,7 @@ export class StockWatch3ProAdapter {
       ]);
       if (!wasmRes.ok) throw new Error('Cached qemu-system-arm.wasm not found.');
 
+      let nor = baseNor;
       let nand: Uint8Array;
       if (options.snapshotId) {
         this.cb.onStatus('loading', `Restoring saved Watch 3 Pro NAND snapshot (${options.snapshotId})...`);
@@ -223,11 +275,39 @@ export class StockWatch3ProAdapter {
         throw new Error(`Invalid Watch 3 Pro NAND size: ${nand.byteLength} bytes (expected 276,824,064)`);
       }
 
+      // WP3 Apps Mode: stage genuine patched firmware (1.0.1.77-wp3.2) into NOR and
+      // install WP3 App Loader (L.pkg) + TurnDot / user apps (0..7.pkg) into NAND FAT16 /WP2APPS/
+      if (variant === 'wp3-apps' && !options.snapshotId) {
+        this.cb.onStatus('loading', 'Staging patched Watch 3 Pro 1.0.1.77-wp3.2 & installing /WP2APPS/ into virtual NAND...');
+        const slots = options.wp3Slots ?? [];
+        const [patchedApp, patchedSdfs, loaderBytes, ...slotPayloads] = await Promise.all([
+          this.fetchBytes(`${originBase}/wp3-apps/patched-app.bin`, false),
+          this.fetchBytes(`${originBase}/wp3-apps/patched-sdfs.bin`, false),
+          this.fetchBytes(`${originBase}/wp3-apps/loader-wp3.wp2app`, false),
+          ...slots.map((s) => this.fetchBytes(`${originBase}/wp3-apps/slot/${s.slot}.pkg`, false)),
+        ]);
+
+        validateWp3AppPackage(loaderBytes, 1);
+        const packages: StagedAppPackage[] = [{ name: 'L.pkg', bytes: loaderBytes }];
+        slotPayloads.forEach((pkgBytes, idx) => {
+          validateWp3AppPackage(pkgBytes, 0);
+          packages.push({ name: `${idx}.pkg`, bytes: pkgBytes });
+        });
+
+        nor = stageWp3Nor(baseNor, patchedApp, patchedSdfs);
+        installWp3AppFilesInPlace(nand, packages);
+      }
+
+      // Load active audio bank (Sound Studio custom bank when enabled, otherwise stock-audio.bin)
       let stockAudio: Uint8Array | null = null;
       try {
-        stockAudio = await this.fetchBytes(`${cachePrefix}/fixtures/stock-audio.bin`, false);
+        stockAudio = await this.fetchBytes(`${originBase}/sound-studio/active-stock-audio.bin`, false);
       } catch {
-        stockAudio = null;
+        try {
+          stockAudio = await this.fetchBytes(`${cachePrefix}/fixtures/stock-audio.bin`, false);
+        } catch {
+          stockAudio = null;
+        }
       }
 
       const files: Array<[string, Uint8Array]> = [
@@ -244,7 +324,21 @@ export class StockWatch3ProAdapter {
       const runtimeDirUrl = `${cachePrefix}/runtime/`;
       const scriptUrl = `${runtimeDirUrl}qemu-system-arm.js`;
 
-      this.cb.onStatus('booting', 'Starting upstream ATS3089C QEMU-WASM engine (wp3-stock)...');
+      this.cb.onStatus(
+        'booting',
+        variant === 'wp3-apps'
+          ? 'Starting ATS3089C QEMU-WASM (Watch 3 Pro 1.0.1.77-wp3.2 + WP3 App Loader + Virtual BLE HCI)...'
+          : 'Starting upstream ATS3089C QEMU-WASM engine (wp3-stock)...'
+      );
+
+      // Prepare Virtual BLE HCI H4 bridge when enabled
+      if (enableBle) {
+        this.bleController = new VirtualBleHciController({
+          onStatus: (st) => this.cb.onBleStatus?.(st),
+          onLog: (lvl, msg, detail) => this.cb.onBleLog?.(lvl, msg, detail),
+          onAppEvent: (ev) => this.cb.onWp3AppEvent?.(ev),
+        });
+      }
 
       // Dynamic ES import of the locally served Emscripten factory
       const mod = (await import(/* @vite-ignore */ scriptUrl)) as {
@@ -261,6 +355,28 @@ export class StockWatch3ProAdapter {
 
       const hw = options.initialHardware;
       let pendingFiles: Array<[string, Uint8Array]> | null = files;
+      const bleRef = this.bleController;
+      const qemuArgs = [
+        '-accel',
+        'tcg,tb-size=16',
+        '-M',
+        'ats3089c-wp2',
+        '-bios',
+        '/watch/compat.bin',
+        ...(bleRef ? ['-chardev', 'pipe,id=wp2-hci,path=/watch/hci'] : []),
+        '-display',
+        'none',
+        '-monitor',
+        'none',
+        '-serial',
+        'file:/watch/uart.log',
+        '-serial',
+        'null',
+        '-serial',
+        'null',
+        '-icount',
+        'shift=3,align=on',
+      ];
 
       this.runtime = await mod.default({
         wasmBinary,
@@ -270,26 +386,7 @@ export class StockWatch3ProAdapter {
         printErr: appendRuntimeLog,
         onAbort: (reason: unknown) => this.markHalted(`QEMU-WASM aborted: ${String(reason || 'unknown')}`),
         onExit: (code: number) => this.markHalted(`QEMU-WASM exited with status ${code}`),
-        arguments: [
-          '-accel',
-          'tcg,tb-size=16',
-          '-M',
-          'ats3089c-wp2',
-          '-bios',
-          '/watch/compat.bin',
-          '-display',
-          'none',
-          '-monitor',
-          'none',
-          '-serial',
-          'file:/watch/uart.log',
-          '-serial',
-          'null',
-          '-serial',
-          'null',
-          '-icount',
-          'shift=3,align=off',
-        ],
+        arguments: qemuArgs,
         preRun: [
           (m: EmscriptenRuntime) => {
             m.FS.mkdir('/watch');
@@ -300,6 +397,28 @@ export class StockWatch3ProAdapter {
               pendingFiles = null;
             }
             m.FS.writeFile('/watch/input.txt', '');
+
+            // Attach Emscripten virtual character devices for QEMU `-chardev pipe,id=wp2-hci,path=/watch/hci`
+            if (bleRef && m.FS.makedev && m.FS.registerDevice && m.FS.mkdev) {
+              const ErrnoCtor =
+                m.FS.ErrnoError ||
+                class FallbackErrnoError extends Error {
+                  errno: number;
+                  constructor(errno: number) {
+                    super(`ErrnoError(${errno})`);
+                    this.name = 'ErrnoError';
+                    this.errno = errno;
+                  }
+                };
+              const minorBase = (this.bleDeviceMinor++ * 2) & 0xfe;
+              const devIn = m.FS.makedev(88, minorBase);
+              const devOut = m.FS.makedev(88, minorBase + 1);
+              m.FS.registerDevice(devIn, bleRef.createInDeviceOps(ErrnoCtor));
+              m.FS.registerDevice(devOut, bleRef.createOutDeviceOps(ErrnoCtor));
+              m.FS.mkdev('/watch/hci.in', 0o666, devIn);
+              m.FS.mkdev('/watch/hci.out', 0o666, devOut);
+            }
+
             Object.assign(m.ENV, {
               QEMU_WP2_MODEL: 'wp3',
               QEMU_WP2_NOR: '/watch/nor.bin',
@@ -327,7 +446,12 @@ export class StockWatch3ProAdapter {
 
       if (!this.halted) {
         this.applyHardwareState(hw);
-        this.cb.onStatus('booting', 'Waiting for CMF Watch 3 Pro stock 1.0.1.77 first frame (15–60s on first boot)...');
+        this.cb.onStatus(
+          'booting',
+          variant === 'wp3-apps'
+            ? 'Waiting for CMF Watch 3 Pro (1.0.1.77-wp3.2 + Apps) first frame...'
+            : 'Waiting for CMF Watch 3 Pro stock 1.0.1.77 first frame (15–60s on first boot)...'
+        );
         this.startLoops();
       }
     } catch (err) {
@@ -515,7 +639,12 @@ export class StockWatch3ProAdapter {
       this.frames++;
       this.cb.onFrame(out, this.frames);
       if (this.frames === 1) {
-        this.cb.onStatus('running', 'CMF Watch 3 Pro stock firmware 1.0.1.77 running locally.');
+        this.cb.onStatus(
+          'running',
+          this.activeBootVariant === 'wp3-apps'
+            ? 'CMF Watch 3 Pro (1.0.1.77-wp3.2 + WP3 App Loader) running locally.'
+            : 'CMF Watch 3 Pro stock firmware 1.0.1.77 running locally.'
+        );
       }
     } catch {
       // frame.ppm not created yet during early boot
@@ -651,9 +780,13 @@ export class StockWatch3ProAdapter {
       this.speakerCtx = null;
       this.speakerGain = null;
     }
+    if (this.bleController) {
+      this.bleController.dispose();
+      this.bleController = null;
+    }
     this.halted = true;
     this.runtime = null;
     this.frames = 0;
-    this.cb.onStatus('idle', 'Stock Watch 3 Pro emulator stopped.');
+    this.cb.onStatus('idle', 'Watch 3 Pro emulator stopped.');
   }
 }

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { StockResourceManager } from './stockManager';
+import type { Wp3AppsManager } from './wp3AppsManager';
+import type { SoundStudioManager } from './soundManager';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -25,6 +27,8 @@ export interface LoopbackServerOptions {
   upstreamWebDir: string;
   bundledAppsDir: string;
   stockManager: StockResourceManager;
+  wp3AppsManager?: Wp3AppsManager;
+  soundManager?: SoundStudioManager;
   allowDevOrigin?: string;
 }
 
@@ -53,7 +57,10 @@ export class LoopbackAssetServer {
     res.setHeader('Cache-Control', 'no-store');
     if (allowCorsOrigin) {
       res.setHeader('Access-Control-Allow-Origin', allowCorsOrigin);
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Lab-Token, X-Nor-Bytes, X-Snapshot-Name');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, X-Lab-Token, X-Nor-Bytes, X-Snapshot-Name, X-Sound-Meta, X-Sound-Use-Custom'
+      );
       res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     }
@@ -146,6 +153,54 @@ export class LoopbackAssetServer {
         return;
       }
 
+      // Streaming upload for Sound Studio custom WP2ACT bank (<= 2 MiB)
+      if (req.method === 'PUT' && pathname === '/api/sound-studio/bank') {
+        this.setIsolationHeaders(res, corsOrigin);
+        const token = req.headers['x-lab-token'];
+        if (token !== this.authToken) {
+          res.statusCode = 403;
+          res.end('Forbidden');
+          return;
+        }
+        const rawMeta = String(req.headers['x-sound-meta'] || '{}');
+        const useCustom = String(req.headers['x-sound-use-custom'] || '1') !== '0';
+        const chunks: Buffer[] = [];
+        let total = 0;
+        const maxTotal = 2 * 1024 * 1024 + 64;
+        req.on('data', (chunk: Buffer) => {
+          total += chunk.length;
+          if (total > maxTotal) {
+            res.statusCode = 413;
+            res.end('WP2ACT bank exceeds 2 MiB QEMU limit');
+            req.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        req.on('end', async () => {
+          if (!this.opts.soundManager) {
+            res.statusCode = 503;
+            res.end('Sound Studio manager unavailable');
+            return;
+          }
+          try {
+            const meta = JSON.parse(decodeURIComponent(rawMeta)) as Record<
+              number,
+              { sourceName: string; updatedAt: string; durationSec: number; samples: number }
+            >;
+            const buf = Buffer.concat(chunks, total);
+            const status = await this.opts.soundManager.saveCustomBank(buf, meta, useCustom);
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify(status));
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(err instanceof Error ? err.message : 'Sound bank save failed');
+          }
+        });
+        return;
+      }
+
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         this.setIsolationHeaders(res, corsOrigin);
         res.statusCode = 405;
@@ -163,6 +218,56 @@ export class LoopbackAssetServer {
           return;
         }
         this.serveFile(target, res, corsOrigin);
+        return;
+      }
+
+      // 1b. WP3 Apps cached patched firmware, loader, and installed .wp2app slots
+      if (this.opts.wp3AppsManager && pathname === '/wp3-apps/patched-app.bin') {
+        this.serveFile(this.opts.wp3AppsManager.appPath, res, corsOrigin);
+        return;
+      }
+      if (this.opts.wp3AppsManager && pathname === '/wp3-apps/patched-sdfs.bin') {
+        this.serveFile(this.opts.wp3AppsManager.sdfsPath, res, corsOrigin);
+        return;
+      }
+      if (this.opts.wp3AppsManager && pathname === '/wp3-apps/loader-wp3.wp2app') {
+        this.serveFile(this.opts.wp3AppsManager.loaderPath, res, corsOrigin);
+        return;
+      }
+      const slotMatch = this.opts.wp3AppsManager ? pathname.match(/^\/wp3-apps\/slot\/([0-7])\.pkg$/) : null;
+      if (slotMatch && this.opts.wp3AppsManager) {
+        try {
+          const slotPath = this.opts.wp3AppsManager.getSlotFilePath(Number(slotMatch[1]));
+          this.serveFile(slotPath, res, corsOrigin);
+        } catch {
+          this.setIsolationHeaders(res, corsOrigin);
+          res.statusCode = 404;
+          res.end('Slot package not found');
+        }
+        return;
+      }
+
+      // 1c. Sound Studio stock & active custom WP2ACT audio bank
+      if (this.opts.soundManager && pathname === '/sound-studio/stock-audio.bin') {
+        const p = this.opts.soundManager.getStockBankFilePath();
+        if (!p) {
+          this.setIsolationHeaders(res, corsOrigin);
+          res.statusCode = 404;
+          res.end('Stock audio bank not cached');
+          return;
+        }
+        this.serveFile(p, res, corsOrigin);
+        return;
+      }
+      if (this.opts.soundManager && pathname === '/sound-studio/active-stock-audio.bin') {
+        const p = this.opts.soundManager.getActiveBankFilePath();
+        if (!p) {
+          this.setIsolationHeaders(res, corsOrigin);
+          res.statusCode = 404;
+          res.end('Active audio bank not available');
+          return;
+        }
+        this.serveFile(p, res, corsOrigin);
         return;
       }
 

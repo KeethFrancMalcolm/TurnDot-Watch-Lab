@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Cpu, Eye, FolderOpen, Package, ShieldAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, Cpu, Eye, FolderOpen, Layers, Package, ShieldAlert, XCircle } from 'lucide-react';
 import type { PackageMetadata } from '../../shared/types';
 
 const EXPECTED_TURNDOT_SHA = '37792b0d7fed9afa87b15b792bbda371efea10cead82dbf58bd5e6b2a2a73717';
@@ -7,27 +7,33 @@ const EXPECTED_TURNDOT_SHA = '37792b0d7fed9afa87b15b792bbda371efea10cead82dbf58b
 interface AppManagerPanelProps {
   packages: PackageMetadata[];
   activePackagePath: string | null;
+  wp3AppsReady: boolean;
   onInspectLocalPackage: () => void;
   onLaunchInArmRuntime: (pkg: PackageMetadata) => void;
+  onInstallToWp3Apps: (pkg: PackageMetadata) => void;
   onOpenHtmlPreview: () => void;
 }
 
 export const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
   packages,
   activePackagePath,
+  wp3AppsReady,
   onInspectLocalPackage,
   onLaunchInArmRuntime,
+  onInstallToWp3Apps,
   onOpenHtmlPreview,
 }) => {
   return (
     <div className="flex flex-col gap-3 p-3 text-xs">
       {/* Safety Isolation Notice */}
-      <div className="rounded-xl border border-lab-warning/40 bg-lab-warning/10 p-2.5 font-mono text-[10px] text-lab-warning">
-        <div className="mb-1 flex items-center gap-1.5 font-semibold uppercase">
-          <ShieldAlert className="h-3.5 w-3.5" /> Strict Runtime Separation
+      <div className="rounded-xl border border-lab-accent/40 bg-lab-accent/10 p-2.5 font-mono text-[10px] text-lab-text">
+        <div className="mb-1 flex items-center gap-1.5 font-semibold uppercase text-lab-accent">
+          <ShieldAlert className="h-3.5 w-3.5" /> Genuine Watch 3 Pro Execution Paths
         </div>
-        .wp2app binaries run exclusively in the isolated Unicorn Cortex-M4 runtime (Mode B). Watch 3 Pro stock firmware
-        1.0.1.77 has no verified stock app loader; .wp2app files are never passed into stock firmware inputs.
+        Compatible Watch 3 Pro <code className="text-lab-text">.wp2app</code> packages run either inside the emulated
+        Watch 3 Pro firmware (<code className="text-lab-text">1.0.1.77-wp3.2</code> + WP3 App Loader via virtual NAND{' '}
+        <code className="text-lab-text">/WP2APPS/</code>) or in the standalone Unicorn Cortex-M4 runtime (Mode B). Pure
+        stock 1.0.1.77 remains strictly isolated.
       </div>
 
       {/* Actions */}
@@ -132,15 +138,26 @@ export const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              disabled={!pkg.compatible_wp3}
-              onClick={() => onLaunchInArmRuntime(pkg)}
-              className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-full bg-lab-accent px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-lab-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              {isActive ? 'Restart in Mode B (ARM Cortex-M4)' : 'Run in Mode B (ARM Cortex-M4)'}
-            </button>
+            <div className="mt-2.5 flex flex-col gap-1.5">
+              <button
+                type="button"
+                disabled={!pkg.compatible_wp3}
+                onClick={() => onLaunchInArmRuntime(pkg)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-full bg-lab-accent px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-lab-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Cpu className="h-3.5 w-3.5" />
+                {isActive ? 'Restart in Mode B (ARM Cortex-M4)' : 'Run in Mode B (ARM Cortex-M4)'}
+              </button>
+              <button
+                type="button"
+                disabled={!pkg.compatible_wp3}
+                onClick={() => onInstallToWp3Apps(pkg)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-full border border-lab-accent/60 bg-lab-accent/10 px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-lab-text transition hover:bg-lab-accent/20 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Layers className="h-3.5 w-3.5 text-lab-accent" />
+                {wp3AppsReady ? 'Stage in Watch 3 Pro /WP2APPS/ & Boot' : 'Add to Watch 3 Pro /WP2APPS/'}
+              </button>
+            </div>
           </div>
         );
       })}

@@ -11,11 +11,11 @@ exports.default = async function afterPack(context) {
   console.log(`Embedding icon and Windows version metadata into ${exePath}...`);
   await rcedit(exePath, {
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
-    'file-version': '1.0.0.0',
-    'product-version': '1.0.0.0',
+    'file-version': '1.1.0.0',
+    'product-version': '1.1.0.0',
     'version-string': {
       CompanyName: 'TurnDot Watch Lab Contributors',
-      FileDescription: 'TurnDot Watch Lab — CMF Watch 3 Pro Development Environment (Unsigned Alpha)',
+      FileDescription: 'TurnDot Watch Lab — CMF Watch 3 Pro Development Environment (v1.1.0 Unsigned)',
       ProductName: 'TurnDot Watch Lab',
       InternalName: 'TurnDot-Watch-Lab',
       OriginalFilename: 'TurnDot-Watch-Lab.exe',

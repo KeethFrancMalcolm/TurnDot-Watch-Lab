@@ -1,6 +1,6 @@
 {
   "name": "turndot-watch-lab",
-  "version": "1.0.0-alpha.0",
+  "version": "1.1.0",
   "productName": "TurnDot Watch Lab",
   "description": "Standalone Windows desktop emulator and development laboratory for the CMF Watch 3 Pro (D399 / ATS3089C) and TurnDot navigation.",
   "license": "AGPL-3.0-or-later",
@@ -125,8 +125,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "TurnDot Watch Lab",
-      "artifactName": "TurnDot-Watch-Lab-Setup-1.0.0.exe",
-      "uninstallDisplayName": "TurnDot Watch Lab 1.0.0 Alpha"
+      "artifactName": "TurnDot-Watch-Lab-Setup-1.1.0.exe",
+      "uninstallDisplayName": "TurnDot Watch Lab 1.1.0"
     }
   }
 }

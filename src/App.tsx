@@ -14,6 +14,7 @@ import {
   Save,
   Settings,
   Sliders,
+  Volume2,
   Watch,
   X,
 } from 'lucide-react';
@@ -27,12 +28,17 @@ import type {
   LabSettings,
   PackageMetadata,
   RecordedSessionEvent,
+  SoundStudioStatus,
+  StockBootVariant,
   StockCacheStatus,
   StockDownloadProgress,
   WatchViewMode,
   WirePacketRecord,
+  Wp3AppsCacheStatus,
+  Wp3AppsDownloadProgress,
 } from '../shared/types';
 import { StockWatch3ProAdapter, type StockEngineState } from './emulator/stockAdapter';
+import type { VirtualBleStatus } from './emulator/virtualBleHci';
 import {
   ACK_LABELS,
   DEFAULT_FAULT_CONFIG,
@@ -53,6 +59,7 @@ import { HardwarePanel } from './components/HardwarePanel';
 import { AppManagerPanel } from './components/AppManagerPanel';
 import { TestingPanel, type AutoCheckItem } from './components/TestingPanel';
 import { StockAndStoragePanel } from './components/StockAndStoragePanel';
+import { SoundStudioPanel } from './components/SoundStudioPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { BottomConsole } from './components/BottomConsole';
 import { FirstRunWizard } from './components/FirstRunWizard';
@@ -136,10 +143,34 @@ const NAV_ITEMS: Array<{ id: LabSection; label: string; icon: React.ComponentTyp
   { id: 'navigation', label: 'Navigation', icon: Navigation },
   { id: 'sensors', label: 'Sensors', icon: Sliders },
   { id: 'apps', label: 'Applications', icon: Package },
+  { id: 'sound', label: 'Sound Studio', icon: Volume2 },
   { id: 'testing', label: 'Testing', icon: FlaskConical },
   { id: 'storage', label: 'Storage', icon: HardDrive },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
+
+const DEFAULT_BLE_STATUS: VirtualBleStatus = {
+  state: 'idle',
+  message: 'Virtual BLE HCI standby',
+  connected: false,
+  channelReady: false,
+  keyMode: 'none',
+  runningSlot: 0xff,
+  appFlags: 0,
+  stubVersion: null,
+  modelId: null,
+  txFrames: 0,
+  rxEvents: 0,
+};
+
+function hexToUint8(hex: string): Uint8Array {
+  const clean = hex.trim();
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
 
 export const App: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -174,18 +205,27 @@ export const App: React.FC = () => {
   const [showWizard, setShowWizard] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
-  // Stock Mode A state
+  // Stock Mode A & WP3 Apps state
   const [stockStatus, setStockStatus] = useState<StockCacheStatus | null>(null);
+  const [wp3AppsStatus, setWp3AppsStatus] = useState<Wp3AppsCacheStatus | null>(null);
+  const [soundStatus, setSoundStatus] = useState<SoundStudioStatus | null>(null);
+  const [stockBootVariant, setStockBootVariant] = useState<StockBootVariant>('stock');
   const [stockEngineState, setStockEngineState] = useState<StockEngineState>('idle');
   const [stockMessage, setStockMessage] = useState('Ready to boot CMF Watch 3 Pro stock firmware 1.0.1.77 locally.');
   const [stockFrames, setStockFrames] = useState(0);
   const [stockWatchFaceReady, setStockWatchFaceReady] = useState(false);
+  const [bleStatus, setBleStatus] = useState<VirtualBleStatus>(DEFAULT_BLE_STATUS);
   const [downloadingStock, setDownloadingStock] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<StockDownloadProgress | null>(null);
+  const [downloadingWp3Apps, setDownloadingWp3Apps] = useState(false);
+  const [wp3AppsProgress, setWp3AppsProgress] = useState<Wp3AppsDownloadProgress | null>(null);
   const [uartLines, setUartLines] = useState<string[]>([]);
   const [motorLabel, setMotorLabel] = useState('Off');
   const [motorActive, setMotorActive] = useState(false);
   const [motorLog, setMotorLog] = useState('');
+  const pendingWp3AckRef = useRef<Array<{ resolve: (hex: string) => void; timer: ReturnType<typeof setTimeout> }>>([]);
+  const wp3ClockBaseRef = useRef<number>(Date.now());
+  const wp3HeartbeatBusyRef = useRef<boolean>(false);
 
   // Mode B TurnDot ARM state
   const [packages, setPackages] = useState<PackageMetadata[]>([]);
@@ -325,16 +365,20 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     const init = async () => {
-      const [info, savedSettings, stStatus] = await Promise.all([
+      const [info, savedSettings, stStatus, appsStatus, sndStatus] = await Promise.all([
         window.watchLab.appInfo(),
         window.watchLab.settings.get(),
         window.watchLab.stock.getStatus(),
+        window.watchLab.wp3Apps.getStatus(),
+        window.watchLab.sound.getStatus(),
       ]);
       if (!mounted) return;
       setAppInfo(info);
       setSettings(savedSettings);
       setPixelAccurate(savedSettings.pixelAccurateInspection);
       setStockStatus(stStatus);
+      setWp3AppsStatus(appsStatus);
+      setSoundStatus(sndStatus);
       if (!savedSettings.firstRunCompleted) {
         setShowWizard(true);
       }
@@ -367,9 +411,21 @@ export const App: React.FC = () => {
       if (p.stage === 'done') {
         setDownloadingStock(false);
         void window.watchLab.stock.getStatus().then(setStockStatus);
+        void window.watchLab.sound.getStatus().then(setSoundStatus);
         addLog('stock', 'success', p.message);
       } else if (p.stage === 'error') {
         setDownloadingStock(false);
+        addLog('stock', 'error', p.message);
+      }
+    });
+    const unsubWp3AppsProgress = window.watchLab.wp3Apps.onDownloadProgress((p) => {
+      setWp3AppsProgress(p);
+      if (p.stage === 'done') {
+        setDownloadingWp3Apps(false);
+        void window.watchLab.wp3Apps.getStatus().then(setWp3AppsStatus);
+        addLog('stock', 'success', p.message);
+      } else if (p.stage === 'error') {
+        setDownloadingWp3Apps(false);
         addLog('stock', 'error', p.message);
       }
     });
@@ -386,6 +442,7 @@ export const App: React.FC = () => {
     return () => {
       mounted = false;
       unsubProgress();
+      unsubWp3AppsProgress();
       clearInterval(metricsTimer);
       stockAdapterRef.current?.stop();
     };
@@ -420,9 +477,148 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeMode, armRealtimeClock, armState.status, armState.next_deadline_ms, faults.disconnected]);
 
-  // Mode C Virtual Phone -> Mode B ARM Wire Exchange with Fault Injection
+  // Mode C Virtual Phone -> Genuine Watch 3 Pro WP3 Apps BLE OR Mode B ARM Wire Exchange
   const sendTd2Payload = useCallback(
     async (td1: string, observedMs: number, demo: boolean, forceSend = true) => {
+      const useWp3StockBle =
+        activeMode === 'stock' &&
+        stockBootVariant === 'wp3-apps' &&
+        Boolean(stockAdapterRef.current?.isRunning);
+
+      if (useWp3StockBle) {
+        const adapter = stockAdapterRef.current!;
+        const ble = adapter.bleStatus;
+        if (!ble || !ble.channelReady) {
+          addLog(
+            'wire',
+            'warn',
+            'Watch 3 Pro Virtual BLE WP3 Stub channel is not ready yet. Wait for BLE handshake to complete.'
+          );
+          return;
+        }
+        const currentFaults = faults;
+        const nowMs = Math.max(100, Date.now() - wp3ClockBaseRef.current);
+
+        const waitForWp3Ack = (timeoutMs = 3500): Promise<string | null> =>
+          new Promise((resolve) => {
+            const entry = {
+              resolve: (hex: string) => {
+                clearTimeout(entry.timer);
+                resolve(hex);
+              },
+              timer: setTimeout(() => {
+                const idx = pendingWp3AckRef.current.indexOf(entry);
+                if (idx >= 0) pendingWp3AckRef.current.splice(idx, 1);
+                resolve(null);
+              }, timeoutMs),
+            };
+            pendingWp3AckRef.current.push(entry);
+          });
+
+        const bleTransport: FrameSender = async (packetHex, atMs, meta) => {
+          if (currentFaults.disconnected || currentFaults.dropNextPacket) {
+            if (currentFaults.dropNextPacket) setFaults((f) => ({ ...f, dropNextPacket: false }));
+            recordWire({
+              atMs,
+              direction: 'drop',
+              kind: meta.kind,
+              session: meta.session.toString(),
+              seq: meta.seq,
+              body: meta.body,
+              hex: packetHex,
+              note: currentFaults.disconnected ? 'Virtual BLE disconnected' : 'Injected packet drop',
+            });
+            return null;
+          }
+          if (currentFaults.enabled && currentFaults.latencyMs > 0) {
+            await new Promise((r) => setTimeout(r, currentFaults.latencyMs));
+          }
+          recordWire({
+            atMs,
+            direction: 'tx',
+            kind: meta.kind,
+            session: meta.session.toString(),
+            seq: meta.seq,
+            stampMs: meta.stampMs,
+            ttlMs: meta.ttlMs,
+            body: meta.body,
+            hex: packetHex,
+            note: 'WP3 BLE 0x90A5',
+          });
+
+          const ackPromise = waitForWp3Ack(4000);
+          const sent = await adapter.sendWp3AppMessage(hexToUint8(packetHex), 0xff);
+          if (!sent.ok) {
+            addLog(
+              'wire',
+              'warn',
+              `Watch 3 Pro WP3 Stub returned ${sent.statusName} — launch Apps → TurnDot on the watch first.`
+            );
+            return null;
+          }
+          lastPacketSentRef.current = packetHex;
+          // Nudge stub drain with a PING if unsolicited kick didn't arrive within 400ms
+          const ackHex = await Promise.race([
+            ackPromise,
+            new Promise<string | null>((resolve) => {
+              setTimeout(async () => {
+                try {
+                  await adapter.pingWp3Stub();
+                } catch {
+                  // ignore
+                }
+                resolve(await ackPromise);
+              }, 450);
+            }),
+          ]);
+          if (!ackHex) return null;
+          const decoded = decodeTa2Ack(ackHex);
+          if (currentFaults.dropAck) {
+            recordWire({
+              atMs: Date.now() - wp3ClockBaseRef.current,
+              direction: 'drop',
+              kind: 'TA2',
+              session: decoded.session.toString(),
+              seq: decoded.seq,
+              ackCode: decoded.code,
+              ackLabel: decoded.label,
+              hex: decoded.hex,
+              note: 'Missing ACK fault',
+            });
+            return null;
+          }
+          recordWire({
+            atMs: Date.now() - wp3ClockBaseRef.current,
+            direction: 'rx',
+            kind: 'TA2',
+            session: decoded.session.toString(),
+            seq: decoded.seq,
+            ackCode: decoded.code,
+            ackLabel: decoded.label,
+            hex: decoded.hex,
+            note: 'WP3 BLE 0xB0A6',
+          });
+          return ackHex;
+        };
+
+        let res = await turnLinkRef.current.update(bleTransport, nowMs, td1, nowMs, demo, forceSend);
+        // If host/TCI jitter caused a single LATE (4) skew rejection, immediately resync clock via fresh TD2H
+        if (res.ackCode === 4 && !currentFaults.disconnected) {
+          const retryNow = Math.max(nowMs + 50, Date.now() - wp3ClockBaseRef.current);
+          res = await turnLinkRef.current.update(bleTransport, retryNow, td1, retryNow, demo, true);
+        }
+        setLinkStats(turnLinkRef.current.getStats());
+        if (res.sent) {
+          addLog(
+            'wire',
+            res.ackCode === 0 ? 'success' : res.ackCode === 1 ? 'info' : 'warn',
+            `[WP3 BLE] Sent ${td1}`,
+            res.ackCode !== null ? `TA2=${res.ackCode} (${ACK_LABELS[res.ackCode] || 'NO_ACK'})` : 'Queued via 0x90A5'
+          );
+        }
+        return;
+      }
+
       if (activeMode !== 'turndot') {
         await loadTurnDotApp(activePkgPath || undefined);
       } else if (armState.status === 'exited' || armState.status === 'crashed') {
@@ -583,8 +779,36 @@ export const App: React.FC = () => {
         );
       }
     },
-    [activeMode, activePkgPath, addLog, applyArmResponse, armState.status, faults, isRecording, loadTurnDotApp, recordWire]
+    [activeMode, activePkgPath, addLog, applyArmResponse, armState.status, faults, isRecording, loadTurnDotApp, recordWire, stockBootVariant]
   );
+
+  // WP3 Apps Mode TurnLink 4s freshness renewal heartbeat (keeps TurnDot inside Watch 3 Pro fresh without switching engines)
+  useEffect(() => {
+    if (
+      activeMode !== 'stock' ||
+      stockBootVariant !== 'wp3-apps' ||
+      !bleStatus.channelReady ||
+      bleStatus.runningSlot === 0xff ||
+      faults.disconnected
+    ) {
+      return;
+    }
+    const timer = setInterval(async () => {
+      if (wp3HeartbeatBusyRef.current || !activeCueRef.current) return;
+      const nowMs = Math.max(100, Date.now() - wp3ClockBaseRef.current);
+      if (turnLinkRef.current.connected && nowMs >= turnLinkRef.current.renewMs) {
+        wp3HeartbeatBusyRef.current = true;
+        try {
+          await sendTd2Payload(activeCueRef.current.td1, nowMs, activeCueRef.current.demo, false);
+        } catch {
+          // ignore transient poll overlap
+        } finally {
+          wp3HeartbeatBusyRef.current = false;
+        }
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [activeMode, stockBootVariant, bleStatus.channelReady, bleStatus.runningSlot, faults.disconnected, sendTd2Payload]);
 
   // Mode C Route Playback Timer
   const activeRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
@@ -639,11 +863,16 @@ export const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [activeRoute, addLog, deliverRouteStep, isRoutePlaying, playbackSpeed, stepIndex]);
 
-  // Mode A Stock Watch Boot / Stop
+  // Mode A Stock Watch & WP3 Apps Boot / Stop
   const bootStockEmulator = useCallback(
-    async (snapshotId?: string) => {
+    async (variant: StockBootVariant = stockBootVariant, snapshotId?: string) => {
       if (!stockStatus?.ready || !appInfo) {
         addLog('stock', 'warn', 'Stock Watch 3 Pro cache is not ready. Complete setup first.');
+        setSection('stock');
+        return;
+      }
+      if (variant === 'wp3-apps' && !wp3AppsStatus?.ready && !snapshotId) {
+        addLog('stock', 'warn', 'WP3 Apps bundle (1.0.1.77-wp3.2 + WP3 Loader) is not prepared yet.');
         setSection('stock');
         return;
       }
@@ -651,12 +880,17 @@ export const App: React.FC = () => {
         setIsRoutePlaying(false);
         await window.watchLab.arm.dispose();
         setArmState((s) => ({ ...s, status: 'idle' }));
-        addLog('system', 'info', 'Released TurnDot ARM worker to keep memory & CPU low during Stock boot.');
+        addLog('system', 'info', 'Released standalone Mode B ARM worker before Watch 3 Pro boot.');
       }
       setActiveMode('stock');
+      setStockBootVariant(variant);
       setStockFrames(0);
       setStockWatchFaceReady(false);
+      setBleStatus(DEFAULT_BLE_STATUS);
       setUartLines([]);
+      wp3ClockBaseRef.current = Date.now();
+      turnLinkRef.current.reset(BigInt(Math.floor(Date.now() % 1000000) + 700));
+      setLinkStats(turnLinkRef.current.getStats());
 
       if (!stockAdapterRef.current) {
         stockAdapterRef.current = new StockWatch3ProAdapter({
@@ -683,7 +917,36 @@ export const App: React.FC = () => {
           onWatchFaceReady: () => {
             setStockWatchFaceReady(true);
             stockAdapterRef.current?.sendPower(hw.batteryPercent, hw.charging);
-            addLog('stock', 'success', 'Stock Watch 3 Pro 1.0.1.77 watch face active (view 16 painted).');
+            addLog('stock', 'success', 'Watch 3 Pro watch face active (view 16 painted).');
+          },
+          onBleStatus: (st) => {
+            setBleStatus(st);
+          },
+          onBleLog: (lvl, msg, detail) => {
+            addLog('wire', lvl, msg, detail);
+          },
+          onWp3AppEvent: (ev) => {
+            // Check for TurnDot 16-byte TA2 receipt
+            if (ev.data.length === 16 && ev.data[0] === 0x54 && ev.data[1] === 0x41 && ev.data[2] === 0x32) {
+              const hex = bytesToHex(ev.data);
+              const waiter = pendingWp3AckRef.current.shift();
+              if (waiter) {
+                waiter.resolve(hex);
+              } else {
+                const dec = decodeTa2Ack(hex);
+                recordWire({
+                  atMs: Date.now() - wp3ClockBaseRef.current,
+                  direction: 'rx',
+                  kind: 'TA2',
+                  session: dec.session.toString(),
+                  seq: dec.seq,
+                  ackCode: dec.code,
+                  ackLabel: dec.label,
+                  hex: dec.hex,
+                  note: 'Unsolicited WP3 BLE 0xB0A6',
+                });
+              }
+            }
           },
         });
       }
@@ -693,6 +956,9 @@ export const App: React.FC = () => {
       try {
         await stockAdapterRef.current.boot({
           baseUrl: localOrigin,
+          bootVariant: variant,
+          wp3Slots: wp3AppsStatus?.slots ?? [],
+          enableVirtualBle: variant === 'wp3-apps',
           snapshotId,
           initialHardware: hw,
           lowResourceMode: settings.lowResourceMode,
@@ -701,7 +967,18 @@ export const App: React.FC = () => {
         // error already logged via callback
       }
     },
-    [addLog, appInfo, hw, paintRgba, settings.allowConcurrentEngines, settings.lowResourceMode, stockStatus]
+    [
+      addLog,
+      appInfo,
+      hw,
+      paintRgba,
+      recordWire,
+      settings.allowConcurrentEngines,
+      settings.lowResourceMode,
+      stockBootVariant,
+      stockStatus,
+      wp3AppsStatus,
+    ]
   );
 
   const stopStockEmulator = useCallback(() => {
@@ -709,6 +986,7 @@ export const App: React.FC = () => {
     setStockEngineState('idle');
     setStockFrames(0);
     setStockWatchFaceReady(false);
+    setBleStatus(DEFAULT_BLE_STATUS);
     setMotorActive(false);
     setMotorLabel('Off');
   }, []);
@@ -1098,21 +1376,42 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setSection('stock');
-                    if (stockStatus?.ready) void bootStockEmulator();
+                    if (stockStatus?.ready && wp3AppsStatus?.ready) void bootStockEmulator('wp3-apps');
                   }}
                   className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
-                    activeMode === 'stock'
+                    activeMode === 'stock' && stockBootVariant === 'wp3-apps'
                       ? 'border-lab-accent bg-lab-accent/10'
                       : 'border-lab-border bg-lab-bg hover:border-lab-muted'
                   }`}
                 >
                   <div>
-                    <div className="font-semibold text-lab-text">Mode A · Stock Watch 3 Pro 1.0.1.77</div>
+                    <div className="font-semibold text-lab-text">Watch 3 Pro · WP3 Apps + TurnDot</div>
+                    <div className="font-mono text-[10px] text-lab-muted">
+                      {wp3AppsStatus?.ready ? '1.0.1.77-wp3.2 + App Loader + Virtual BLE' : 'Prepare WP3 Apps bundle'}
+                    </div>
+                  </div>
+                  <Watch className="h-4 w-4 text-lab-accent" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSection('stock');
+                    if (stockStatus?.ready) void bootStockEmulator('stock');
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left transition ${
+                    activeMode === 'stock' && stockBootVariant === 'stock'
+                      ? 'border-lab-accent bg-lab-accent/10'
+                      : 'border-lab-border bg-lab-bg hover:border-lab-muted'
+                  }`}
+                >
+                  <div>
+                    <div className="font-semibold text-lab-text">Mode A · Pure Stock 1.0.1.77</div>
                     <div className="font-mono text-[10px] text-lab-muted">
                       {stockStatus?.ready ? 'Local offline ATS3089C WASM ready' : 'One-time setup required'}
                     </div>
                   </div>
-                  <Watch className="h-4 w-4 text-lab-accent" />
+                  <Watch className="h-4 w-4 text-lab-muted" />
                 </button>
               </div>
             </div>
@@ -1125,15 +1424,21 @@ export const App: React.FC = () => {
           <StockAndStoragePanel
             section={section}
             stockStatus={stockStatus}
+            wp3AppsStatus={wp3AppsStatus}
             stockEngineState={stockEngineState}
+            activeBootVariant={stockBootVariant}
             stockMessage={stockMessage}
+            bleStatus={bleStatus}
             downloadProgress={downloadProgress}
             downloading={downloadingStock}
+            wp3AppsProgress={wp3AppsProgress}
+            downloadingWp3Apps={downloadingWp3Apps}
             onDownloadStock={async () => {
               setDownloadingStock(true);
               try {
                 const st = await window.watchLab.stock.downloadResources();
                 setStockStatus(st);
+                setSoundStatus(await window.watchLab.sound.getStatus());
               } catch (err) {
                 addLog('stock', 'error', err instanceof Error ? err.message : String(err));
               } finally {
@@ -1149,13 +1454,69 @@ export const App: React.FC = () => {
                 const st = await window.watchLab.stock.importLocalFolder();
                 if (st) {
                   setStockStatus(st);
+                  setSoundStatus(await window.watchLab.sound.getStatus());
                   addLog('stock', 'success', 'Imported local Watch 3 Pro emulator files.');
                 }
               } catch (err) {
                 addLog('stock', 'error', err instanceof Error ? err.message : String(err));
               }
             }}
-            onBootStock={(snapId) => void bootStockEmulator(snapId)}
+            onDownloadWp3Apps={async () => {
+              setDownloadingWp3Apps(true);
+              try {
+                const st = await window.watchLab.wp3Apps.downloadAndPrepare();
+                setWp3AppsStatus(st);
+              } catch (err) {
+                addLog('stock', 'error', err instanceof Error ? err.message : String(err));
+              } finally {
+                setDownloadingWp3Apps(false);
+              }
+            }}
+            onCancelWp3AppsDownload={() => {
+              void window.watchLab.wp3Apps.cancelDownload();
+              setDownloadingWp3Apps(false);
+            }}
+            onImportWp3Firmware={async () => {
+              try {
+                const st = await window.watchLab.wp3Apps.importLocalFirmware();
+                if (st) {
+                  setWp3AppsStatus(st);
+                  addLog('stock', 'success', 'Imported & verified patched Watch 3 Pro firmware.');
+                }
+              } catch (err) {
+                addLog('stock', 'error', err instanceof Error ? err.message : String(err));
+              }
+            }}
+            onImportWp3Loader={async () => {
+              try {
+                const st = await window.watchLab.wp3Apps.importLocalLoader();
+                if (st) {
+                  setWp3AppsStatus(st);
+                  addLog('stock', 'success', 'Imported & verified Watch 3 Pro App Loader.');
+                }
+              } catch (err) {
+                addLog('stock', 'error', err instanceof Error ? err.message : String(err));
+              }
+            }}
+            onAddWp3Slot={async () => {
+              try {
+                const st = await window.watchLab.wp3Apps.addAppSlot();
+                if (st) {
+                  setWp3AppsStatus(st);
+                  addLog('stock', 'success', `Updated Watch 3 Pro /WP2APPS/ slots (${st.slots.length}/8).`);
+                }
+              } catch (err) {
+                addLog('stock', 'error', err instanceof Error ? err.message : String(err));
+              }
+            }}
+            onRemoveWp3Slot={async (idx) => {
+              setWp3AppsStatus(await window.watchLab.wp3Apps.removeAppSlot(idx));
+            }}
+            onResetWp3Slots={async () => {
+              setWp3AppsStatus(await window.watchLab.wp3Apps.resetSlots());
+              addLog('stock', 'info', 'Reset Watch 3 Pro /WP2APPS/ to TurnDot 0.6.0.');
+            }}
+            onBootStock={(variant, snapId) => void bootStockEmulator(variant, snapId)}
             onStopStock={stopStockEmulator}
             onSaveFlashSnapshot={async (name) => {
               if (!stockAdapterRef.current || !appInfo) return;
@@ -1178,11 +1539,12 @@ export const App: React.FC = () => {
             onClearCache={async () => {
               stopStockEmulator();
               setStockStatus(await window.watchLab.stock.clearCache());
-              addLog('stock', 'warn', 'Cleared local Stock Watch 3 Pro cache.');
+              setWp3AppsStatus(await window.watchLab.wp3Apps.clearCache());
+              addLog('stock', 'warn', 'Cleared local Watch 3 Pro stock & WP3 Apps caches.');
             }}
             onResetSnapshots={async () => {
               setStockStatus(await window.watchLab.stock.resetAllSnapshots());
-              addLog('stock', 'warn', 'Deleted all saved Stock Watch flash snapshots.');
+              addLog('stock', 'warn', 'Deleted all saved Watch 3 Pro flash snapshots.');
             }}
             onOpenUserData={() => void window.watchLab.windowControls.openUserDataFolder()}
           />
@@ -1426,7 +1788,11 @@ export const App: React.FC = () => {
             onFaultsChange={setFaults}
             linkStats={linkStats}
             lastNotification={lastNotification}
-            armStatus={armState.status}
+            armStatus={
+              activeMode === 'stock' && stockBootVariant === 'wp3-apps' && bleStatus.runningSlot !== 0xff
+                ? 'running'
+                : armState.status
+            }
           />
         );
 
@@ -1452,6 +1818,7 @@ export const App: React.FC = () => {
           <AppManagerPanel
             packages={packages}
             activePackagePath={activePkgPath}
+            wp3AppsReady={Boolean(wp3AppsStatus?.ready && stockStatus?.ready)}
             onInspectLocalPackage={async () => {
               try {
                 const meta = await window.watchLab.arm.pickAndInspectPackage();
@@ -1472,8 +1839,45 @@ export const App: React.FC = () => {
                 void loadTurnDotApp(pkg.path);
               }
             }}
+            onInstallToWp3Apps={async (pkg) => {
+              if (!pkg.path) return;
+              try {
+                const st = await window.watchLab.wp3Apps.addAppSlot(pkg.path);
+                if (st) {
+                  setWp3AppsStatus(st);
+                  addLog('stock', 'success', `Staged ${pkg.name || 'app'} into Watch 3 Pro /WP2APPS/`);
+                  setSection('stock');
+                  if (st.ready && stockStatus?.ready) {
+                    void bootStockEmulator('wp3-apps');
+                  }
+                }
+              } catch (err) {
+                addLog('stock', 'error', err instanceof Error ? err.message : String(err));
+              }
+            }}
             onOpenHtmlPreview={() => setShowPreviewModal(true)}
           />
+        );
+
+      case 'sound':
+        return (
+          <div className="p-3">
+            <SoundStudioPanel
+              serverBaseUrl={window.location.origin}
+              authToken={appInfo?.authToken || ''}
+              soundStatus={soundStatus}
+              stockReady={Boolean(stockStatus?.ready)}
+              onRefreshStatus={async () => {
+                setSoundStatus(await window.watchLab.sound.getStatus());
+              }}
+              onTestInEmulator={() => {
+                const targetVariant: StockBootVariant = wp3AppsStatus?.ready ? 'wp3-apps' : 'stock';
+                setSection('stock');
+                void bootStockEmulator(targetVariant);
+              }}
+              onLog={(lvl, msg) => addLog('stock', lvl, msg)}
+            />
+          </div>
         );
 
       case 'testing':
@@ -1575,7 +1979,7 @@ export const App: React.FC = () => {
   const activeStatusBadge =
     activeMode === 'stock'
       ? {
-          label: `STOCK · ${stockEngineState.toUpperCase()}`,
+          label: `${stockBootVariant === 'wp3-apps' ? 'WP3 APPS' : 'STOCK'} · ${stockEngineState.toUpperCase()}`,
           color:
             stockEngineState === 'running'
               ? 'bg-lab-success/20 text-lab-success border-lab-success/40'
@@ -1635,16 +2039,36 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            data-testid="mode-stock"
+            data-testid="mode-wp3-apps"
             onClick={() => {
               setSection('stock');
-              if (activeMode !== 'stock') {
-                setActiveMode('stock');
-                if (stockStatus?.ready) void bootStockEmulator();
+              if (activeMode !== 'stock' || stockBootVariant !== 'wp3-apps') {
+                setStockBootVariant('wp3-apps');
+                if (stockStatus?.ready && wp3AppsStatus?.ready) {
+                  void bootStockEmulator('wp3-apps');
+                }
               }
             }}
             className={`rounded-full px-3 py-1 font-mono text-[10px] uppercase tracking-wider transition ${
-              activeMode === 'stock'
+              activeMode === 'stock' && stockBootVariant === 'wp3-apps'
+                ? 'bg-lab-accent font-semibold text-lab-bg'
+                : 'text-lab-muted hover:text-lab-text'
+            }`}
+          >
+            WP3 Apps
+          </button>
+          <button
+            type="button"
+            data-testid="mode-stock"
+            onClick={() => {
+              setSection('stock');
+              if (activeMode !== 'stock' || stockBootVariant !== 'stock') {
+                setStockBootVariant('stock');
+                if (stockStatus?.ready) void bootStockEmulator('stock');
+              }
+            }}
+            className={`rounded-full px-3 py-1 font-mono text-[10px] uppercase tracking-wider transition ${
+              activeMode === 'stock' && stockBootVariant === 'stock'
                 ? 'bg-lab-accent font-semibold text-lab-bg'
                 : 'text-lab-muted hover:text-lab-text'
             }`}
@@ -1717,8 +2141,8 @@ export const App: React.FC = () => {
               <div className="flex items-center gap-1 text-lab-success">
                 <Activity className="h-3 w-3" /> VIRTUAL LAB ONLY
               </div>
-              <div className="mt-1">No hardware flashing or BLE.</div>
-              <div className="mt-0.5 text-lab-text">v1.0.0-alpha</div>
+              <div className="mt-1">No hardware flashing or real BLE.</div>
+              <div className="mt-0.5 text-lab-text">v1.1.0</div>
             </div>
           </nav>
         )}

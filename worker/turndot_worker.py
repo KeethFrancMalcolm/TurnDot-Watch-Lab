@@ -52,6 +52,7 @@ from unicorn.arm_const import (
 )
 
 import wp2pkg
+import wp3_firmware
 
 APP = 0x20000000
 STACK = 0x20040000
@@ -612,6 +613,22 @@ def main() -> None:
                     cmd["package_path"],
                     cmd["wire_path"],
                     cmd.get("ref_dir"),
+                )
+                emit(
+                    {
+                        "id": req_id,
+                        "ok": True,
+                        "op": op,
+                        "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
+                        "data": result,
+                    }
+                )
+
+            elif op == "unpack_wp3_firmware":
+                result = wp3_firmware.unpack_wp3_firmware_to_files(
+                    cmd["input_path"],
+                    cmd["app_out"],
+                    cmd["sdfs_out"],
                 )
                 emit(
                     {

@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-Reproducible Windows build script for TurnDot Watch Lab (v1.0.0-alpha).
+Reproducible Windows build script for TurnDot Watch Lab (v1.1.0).
 
 .DESCRIPTION
 Installs locked Node/Python dependencies, runs TypeScript + Unicorn Cortex-M4 + 14-ACK
-fixture regression tests, bundles the standalone PyInstaller ARM worker, builds the
-Electron + Vite production artifacts, and packages:
+fixture + WP3 Apps + Sound Studio regression tests, bundles the standalone PyInstaller
+ARM/AOTA worker, builds the Electron + Vite production artifacts, and packages:
   - dist-win\win-unpacked\TurnDot-Watch-Lab.exe
-  - dist-win\TurnDot-Watch-Lab-Setup-1.0.0.exe (unsigned development NSIS installer)
+  - dist-win\TurnDot-Watch-Lab-Setup-1.1.0.exe (unsigned development NSIS installer)
   - dist-win\TurnDot-Watch-Lab-Portable.zip    (unsigned development portable archive)
 #>
 
@@ -26,7 +26,7 @@ function Assert-Ok($Step) {
     }
 }
 
-Write-Host "=== TURN.DOT WATCH LAB - WINDOWS BUILD (1.0.0 ALPHA) ===" -ForegroundColor Cyan
+Write-Host "=== TURN.DOT WATCH LAB - WINDOWS BUILD (1.1.0) ===" -ForegroundColor Cyan
 
 if (-not $SkipInstall) {
     Write-Host "`n[1/7] Installing locked Node.js dependencies..." -ForegroundColor Yellow
@@ -74,7 +74,7 @@ Assert-Ok "electron-builder"
 Write-Host "`n=== BUILD ARTIFACTS (UNSIGNED DEVELOPMENT BUILDS) ===" -ForegroundColor Green
 $artifacts = @(
     "dist-win\win-unpacked\TurnDot-Watch-Lab.exe",
-    "dist-win\TurnDot-Watch-Lab-Setup-1.0.0.exe",
+    "dist-win\TurnDot-Watch-Lab-Setup-1.1.0.exe",
     "dist-win\TurnDot-Watch-Lab-Portable.zip"
 )
 foreach ($a in $artifacts) {

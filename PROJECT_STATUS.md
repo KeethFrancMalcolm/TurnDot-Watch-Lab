@@ -1,35 +1,31 @@
 # TurnDot Watch Lab — Project Status
 
-**Current Version:** `1.0.0-alpha`  
-**Status:** **ALL 8 PHASES COMPLETED & VERIFIED**  
+**Current Version:** `1.1.0`  
+**Status:** **v1.0.0-alpha (PHASES 1–8) & v1.1.0 UPGRADE (WP3 APPS + VIRTUAL BLE + SOUND STUDIO) COMPLETED & VERIFIED**  
 **Last Updated:** 2026-12-21  
 **Workspace:** `C:\Users\user\Desktop\TurnDot-Watch-Lab`
 
 ---
 
-## Phase Tracker
+## Release & Objective Tracker
 
-| Phase | Milestone | Status | Verification Summary |
+| Milestone | Scope | Status | Verification Summary |
 |---|---|---|---|
-| **Phase 1** | Workspace inspection, upstream repo analysis, architecture & compatibility docs | **DONE** | Original TurnDot 0.6.0 preserved verbatim under `TurnDot/` (`4/4` SHA-256 matches). Upstream `cmf-watch-utils` (`d64b763f`) & `cmf-watch-sdk` (`9545666f`) inspected. |
-| **Phase 2** | Electron + React + TypeScript + Tailwind foundation & Nothing-inspired UI + realistic watch model | **DONE** | Dark graphite Nothing aesthetic, original 2D + Three.js 3D silver/light-grey CMF Watch 3 Pro chassis, knurled 2-o'clock crown, zoom & 1:1 pixel mode. |
-| **Phase 3** | Local Watch 3 Pro stock emulator integration (`wp3-stock`, firmware `1.0.1.77`) | **DONE** | Upstream ATS3089C WASM booted locally offline over COOP/COEP loopback server to genuine stock watch face (`docs/screenshots/06-stock-watch3pro-face.png`). |
-| **Phase 4** | Interactive TurnDot ARM Cortex-M4 runtime (`unicorn==2.1.4`) | **DONE** | NDJSON worker + PyInstaller standalone `turndot-arm-worker.exe` (CFG `0x4000` cleared for Unicorn JIT) passes 14/14 ACKs & 3/3 pixel-exact PNGs. |
-| **Phase 5** | Navigation simulation & virtual Pixel phone companion (Mode C) | **DONE** | Authoritative `TD2H`/`TD2N`/`TD2D`/`TA2` `TurnLinkController`, Colombo synthetic routes, JSON/GPX import, `0.5×–10×` speeds, fault injection. |
-| **Phase 6** | Hardware simulation panel, developer console, session recording/replay, Application Manager | **DONE** | Complete sensor controls + compatibility table, `.wp2app` inspector + 96×96 icon decoder, pixel sampler, 466px PNG capture, recording/replay. |
-| **Phase 7** | Automated regression tests, 14-ACK fixture replay, polish & memory checks | **DONE** | 21/21 automated tests passed (12 Vitest + 9 Python ARM including 15-session memory stability). Polished UI/heartbeat/3D layout issues found visually. |
-| **Phase 8** | Windows packaging (`TurnDot-Watch-Lab.exe`, NSIS installer, portable ZIP) & live UI verification | **DONE** | Packaged unsigned development builds verified live across Modes A, B, C with 6 archived screenshots under `docs/screenshots/`. |
+| **v1.0.0-alpha (Phases 1–8)** | Desktop shell, Nothing UI, 2D/3D Watch 3 Pro chassis, Pure Stock `1.0.1.77` Mode A, Standalone Unicorn Cortex-M4 Mode B, Virtual Pixel Phone Mode C, Sensors, App Manager, 14-ACK replay, Windows packaging | **DONE** | Original `TurnDot/` preserved (`4/4` `SHA256SUMS` match). All core modes visually verified (`docs/screenshots/01..06*.png`). |
+| **v1.1.0 — Primary Objective** | Genuine `TurnDot 0.6.0` ARM execution inside emulated Watch 3 Pro firmware `1.0.1.77-wp3.2` (`jx402_08`) with WP3 App Loader & Virtual BLE HCI H4 | **DONE (9/9 VERIFIED)** | Verified end-to-end on packaged `TurnDot-Watch-Lab.exe` (`ARM: IDLE`): Watch 3 Pro boot -> crown press -> `Apps` -> WP3 App Loader -> launch `TurnDot 0.6.0` -> live `TD2`/`TA2` navigation cues (`17/17` ACKs) -> crown exit -> original Watch 3 Pro watch face without reboot -> stock `Exercise` app works (`docs/screenshots/11..18*.png`). |
+| **v1.1.0 — Secondary Objective** | Experimental Sound Studio (`WP2ACT` ringtone import, 16 kHz mono Int16 DSP editor, preview, WAV export, restore, emulator-only playback) | **DONE & VERIFIED** | All 11 Watch 3 Pro `sdfs_k.bin` `.act` slots mapped, 2 MiB QEMU DSP limit enforced, tested via Vitest (5/5) and packaged EXE (`docs/screenshots/10-sound-studio-custom.png`). |
+| **v1.1.0 — Regression & Packaging** | Automated regression tests (`35/35`), PyInstaller worker bundle, Windows v1.1.0 EXE / NSIS Setup / Portable ZIP | **DONE & VERIFIED** | `npm run typecheck` (0 errors), `npm run test:unit` (`23/23`), `npm run test:arm` (`12/12`), `verify-worker-exe.mjs` (14/14 ACKs + 3/3 PNGs), packaged `TurnDot-Watch-Lab.exe` live smoke exit `0`. |
 
-## Verified Windows Deliverables (Unsigned Development Builds)
+## Verified Windows Deliverables (v1.1.0 Unsigned Development Builds)
 
 | Artifact | Location | Size | SHA-256 |
 |---|---|---|---|
-| Standalone Executable | `dist-win/win-unpacked/TurnDot-Watch-Lab.exe` | 191.91 MB | `0bb0e38eb6b16746f6ee9dd744a212152ea237f79c94367139c89608bd4c4676` |
-| Windows Installer (NSIS) | `dist-win/TurnDot-Watch-Lab-Setup-1.0.0.exe` | 104.43 MB | `baac1626ef70e4d901606a638dbb90d62667079bbdf0761db9a53ede80731b2b` |
-| Portable Distribution | `dist-win/TurnDot-Watch-Lab-Portable.zip` | 140.96 MB | `39133e872b66976265d28d24139342e21b735549242ad9b7ca569b31ef2c34e0` |
+| Standalone Executable | `dist-win/win-unpacked/TurnDot-Watch-Lab.exe` | 191.91 MB | `67b9ab3d15bc47c5fdbc2c61ac1ccb5bf2a7c4e049033f1a7a80e5e44fa0aa4a` |
+| Windows Installer (NSIS) | `dist-win/TurnDot-Watch-Lab-Setup-1.1.0.exe` | 104.55 MB | `44d3e96ce1559f4c4043023dde1803294fb56f0d6df1fc643e967000c919347d` |
+| Portable Distribution | `dist-win/TurnDot-Watch-Lab-Portable.zip` | 141.09 MB | `89ae9e77275739988e594403b83fda1c8e835326a2143dfaa767785ec025b693` |
 
-## Recommended Next Milestone (`v1.1.0`)
+## Recommended Next Milestone (`v1.2.0`)
 
-1. **In-App Rust Watch Rebuild & Hot-Reload:** Add one-click `cargo build --target thumbv7em-none-eabi` + `wp2apps` repacking for rapid edits to `TurnDot/watch/src/*.rs` directly inside Watch Lab.
-2. **Native Windows QEMU Backend B Automation:** Add optional guided download of `cmf-emulator-windows-x64.tar.gz` + runtime DLLs for faster-than-TCI stock emulation and desktop virtual Bluetooth OTA testing.
+1. **In-App Rust Watch Rebuild & Hot-Reload:** Add one-click `cargo build --target thumbv7em-none-eabi` + `wp2apps` repacking for rapid edits to `TurnDot/watch/src/*.rs` directly inside Watch Lab (feeding both Mode B and WP3 Apps Slot 0).
+2. **Native Windows QEMU Backend B Automation:** Add optional guided setup of `cmf-emulator-windows-x64.tar.gz` + runtime DLLs for faster-than-TCI stock/WP3 Apps cold boots.
 3. **WebM / Animated GIF Recording:** Stream native 466×466 canvas frames to WebM/GIF directly from the Testing panel.

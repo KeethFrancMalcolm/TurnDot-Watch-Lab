@@ -4,8 +4,11 @@ import type {
   ChannelReplayReport,
   LabSettings,
   PackageMetadata,
+  SoundStudioStatus,
   StockCacheStatus,
   StockDownloadProgress,
+  Wp3AppsCacheStatus,
+  Wp3AppsDownloadProgress,
 } from '../shared/types';
 
 export interface WatchLabApi {
@@ -33,6 +36,25 @@ export interface WatchLabApi {
     clearCache: () => Promise<StockCacheStatus>;
     resetAllSnapshots: () => Promise<StockCacheStatus>;
     onDownloadProgress: (cb: (progress: StockDownloadProgress) => void) => () => void;
+  };
+  wp3Apps: {
+    getStatus: () => Promise<Wp3AppsCacheStatus>;
+    downloadAndPrepare: () => Promise<Wp3AppsCacheStatus>;
+    cancelDownload: () => Promise<void>;
+    importLocalFirmware: () => Promise<Wp3AppsCacheStatus | null>;
+    importLocalLoader: () => Promise<Wp3AppsCacheStatus | null>;
+    addAppSlot: (pkgPath?: string) => Promise<Wp3AppsCacheStatus | null>;
+    removeAppSlot: (slotIndex: number) => Promise<Wp3AppsCacheStatus>;
+    resetSlots: () => Promise<Wp3AppsCacheStatus>;
+    clearCache: () => Promise<Wp3AppsCacheStatus>;
+    onDownloadProgress: (cb: (progress: Wp3AppsDownloadProgress) => void) => () => void;
+  };
+  sound: {
+    getStatus: () => Promise<SoundStudioStatus>;
+    setUseCustomBank: (enabled: boolean) => Promise<SoundStudioStatus>;
+    restoreAll: () => Promise<SoundStudioStatus>;
+    pickAudioFile: () => Promise<{ name: string; bytesBase64: string } | null>;
+    saveWav: (defaultName: string, wavBase64: string) => Promise<string | null>;
   };
   arm: {
     inspectPackage: (pkgPath?: string) => Promise<PackageMetadata>;
@@ -83,6 +105,29 @@ const api: WatchLabApi = {
       ipcRenderer.on('stock:download-progress', listener);
       return () => ipcRenderer.removeListener('stock:download-progress', listener);
     },
+  },
+  wp3Apps: {
+    getStatus: () => ipcRenderer.invoke('wp3apps:status'),
+    downloadAndPrepare: () => ipcRenderer.invoke('wp3apps:download'),
+    cancelDownload: () => ipcRenderer.invoke('wp3apps:cancel-download'),
+    importLocalFirmware: () => ipcRenderer.invoke('wp3apps:import-firmware'),
+    importLocalLoader: () => ipcRenderer.invoke('wp3apps:import-loader'),
+    addAppSlot: (pkgPath) => ipcRenderer.invoke('wp3apps:add-slot', pkgPath),
+    removeAppSlot: (slotIndex) => ipcRenderer.invoke('wp3apps:remove-slot', slotIndex),
+    resetSlots: () => ipcRenderer.invoke('wp3apps:reset-slots'),
+    clearCache: () => ipcRenderer.invoke('wp3apps:clear-cache'),
+    onDownloadProgress: (cb) => {
+      const listener = (_ev: Electron.IpcRendererEvent, data: Wp3AppsDownloadProgress) => cb(data);
+      ipcRenderer.on('wp3apps:download-progress', listener);
+      return () => ipcRenderer.removeListener('wp3apps:download-progress', listener);
+    },
+  },
+  sound: {
+    getStatus: () => ipcRenderer.invoke('sound:status'),
+    setUseCustomBank: (enabled) => ipcRenderer.invoke('sound:set-use-custom', enabled),
+    restoreAll: () => ipcRenderer.invoke('sound:restore-all'),
+    pickAudioFile: () => ipcRenderer.invoke('sound:pick-audio'),
+    saveWav: (defaultName, wavBase64) => ipcRenderer.invoke('sound:save-wav', defaultName, wavBase64),
   },
   arm: {
     inspectPackage: (pkgPath) => ipcRenderer.invoke('arm:inspect', pkgPath),

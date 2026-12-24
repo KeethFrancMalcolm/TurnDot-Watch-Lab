@@ -46,6 +46,8 @@ const args = [
   'unicorn.unicorn_py3.arch.types',
   '--hidden-import',
   'wp2pkg',
+  '--hidden-import',
+  'wp3_firmware',
   path.join(root, 'worker', 'turndot_worker.py'),
 ];
 

@@ -253,6 +253,35 @@ export class ArmWorkerManager {
     );
   }
 
+  async unpackWp3Firmware(
+    inputPath: string,
+    appOutPath: string,
+    sdfsOutPath: string
+  ): Promise<{
+    board: string;
+    version: string;
+    input_bytes: number;
+    input_sha256: string;
+    app_path: string;
+    sdfs_path: string;
+    app_bytes: number;
+    app_sha256: string;
+    sdfs_bytes: number;
+    sdfs_sha256: string;
+    is_stock: boolean;
+    has_wp3_stub: boolean;
+  }> {
+    return this.request(
+      {
+        op: 'unpack_wp3_firmware',
+        input_path: path.resolve(inputPath),
+        app_out: path.resolve(appOutPath),
+        sdfs_out: path.resolve(sdfsOutPath),
+      },
+      60000
+    );
+  }
+
   async dispose(): Promise<void> {
     if (!this.proc) return;
     try {

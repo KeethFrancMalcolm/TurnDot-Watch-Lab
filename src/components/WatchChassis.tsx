@@ -160,7 +160,11 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
       return;
     }
 
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in automated harnesses have no OS pointer capture
+    }
     flashRipple(pt.x, pt.y, false);
     const longPressTimer = setTimeout(() => {
       if (pointerStartRef.current && !pointerStartRef.current.moved) {
@@ -270,7 +274,11 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   // Crown interactive drag-to-rotate or click-to-press
   const onCrownPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in automated harnesses have no OS pointer capture
+    }
     crownDragRef.current = { id: e.pointerId, lastY: e.clientY, dragged: false };
     handleCrownDown();
   };

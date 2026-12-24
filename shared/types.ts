@@ -5,11 +5,14 @@ export type LabSection =
   | 'navigation'
   | 'sensors'
   | 'apps'
+  | 'sound'
   | 'testing'
   | 'storage'
   | 'settings';
 
 export type ActiveMode = 'stock' | 'turndot' | 'preview';
+
+export type StockBootVariant = 'stock' | 'wp3-apps';
 
 export type WatchViewMode = 'front' | 'perspective' | 'display-only' | '3d';
 
@@ -217,4 +220,59 @@ export interface RecordedSessionEvent {
   tMs: number;
   kind: 'crown' | 'touch' | 'button' | 'pause' | 'resume' | 'message';
   payload: Record<string, unknown>;
+}
+
+export interface Wp3InstalledSlot {
+  slot: number;
+  name: string;
+  version: number;
+  abi: string;
+  bytes: number;
+  sha256: string;
+  filePath: string;
+  bundled: boolean;
+}
+
+export interface Wp3AppsCacheStatus {
+  ready: boolean;
+  offlineCapable: boolean;
+  cacheDir: string;
+  firmwareId: string;
+  firmwareName: string;
+  firmwareVersion: string;
+  hasWp3Stub: boolean;
+  appBytes: number;
+  sdfsBytes: number;
+  loaderId: string;
+  loaderName: string;
+  loaderVersion: string;
+  loaderBytes: number;
+  loaderSha256: string | null;
+  source: 'fmc-catalog' | 'local-import' | null;
+  cachedAt: string | null;
+  slots: Wp3InstalledSlot[];
+}
+
+export interface Wp3AppsDownloadProgress {
+  stage: 'resolving' | 'downloading' | 'unpacking' | 'done' | 'error';
+  message: string;
+  receivedBytes?: number;
+  totalBytes?: number;
+}
+
+export interface SoundStudioSlotMeta {
+  sourceName: string;
+  updatedAt: string;
+  durationSec: number;
+  samples: number;
+}
+
+export interface SoundStudioStatus {
+  stockAvailable: boolean;
+  customExists: boolean;
+  useCustomBank: boolean;
+  activeBytes: number;
+  maxBytes: number;
+  customizedSlots: Record<number, SoundStudioSlotMeta>;
+  updatedAt: string;
 }
