@@ -39,6 +39,7 @@ import type {
 } from '../shared/types';
 import { StockWatch3ProAdapter, type StockEngineState } from './emulator/stockAdapter';
 import type { VirtualBleStatus } from './emulator/virtualBleHci';
+import { LiveMetricsStore } from './utils/metricsTracker';
 import {
   ACK_LABELS,
   DEFAULT_FAULT_CONFIG,
@@ -182,7 +183,12 @@ export const App: React.FC = () => {
   const tickBusyRef = useRef(false);
   const logIdRef = useRef(1);
   const wireIdRef = useRef(1);
-  const frameTimestampsRef = useRef<number[]>([]);
+  const frameVersionRef = useRef(0);
+  const metricsStoreRef = useRef<LiveMetricsStore | null>(null);
+  if (!metricsStoreRef.current) {
+    metricsStoreRef.current = new LiveMetricsStore(1000);
+  }
+  const stockHasFirstFrameRef = useRef(false);
 
   const [section, setSection] = useState<LabSection>('turndot');
   const [activeMode, setActiveMode] = useState<ActiveMode>('turndot');
@@ -191,7 +197,6 @@ export const App: React.FC = () => {
   const [pixelAccurate, setPixelAccurate] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [consoleOpen, setConsoleOpen] = useState(true);
-  const [frameVersion, setFrameVersion] = useState(0);
 
   const [appInfo, setAppInfo] = useState<{
     version: string;
@@ -212,8 +217,9 @@ export const App: React.FC = () => {
   const [stockBootVariant, setStockBootVariant] = useState<StockBootVariant>('stock');
   const [stockEngineState, setStockEngineState] = useState<StockEngineState>('idle');
   const [stockMessage, setStockMessage] = useState('Ready to boot CMF Watch 3 Pro stock firmware 1.0.1.77 locally.');
-  const [stockFrames, setStockFrames] = useState(0);
+  const [stockHasFirstFrame, setStockHasFirstFrame] = useState(false);
   const [stockWatchFaceReady, setStockWatchFaceReady] = useState(false);
+  const [stockReadinessMissing, setStockReadinessMissing] = useState<string | null>(null);
   const [bleStatus, setBleStatus] = useState<VirtualBleStatus>(DEFAULT_BLE_STATUS);
   const [downloadingStock, setDownloadingStock] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<StockDownloadProgress | null>(null);
@@ -268,7 +274,6 @@ export const App: React.FC = () => {
   const [lastTouch, setLastTouch] = useState<TouchEventInfo | null>(null);
   const [lastCrownEvent, setLastCrownEvent] = useState<{ at: string; kind: string; delta?: number } | null>(null);
   const [hoverPixel, setHoverPixel] = useState<{ x: number; y: number; hex: string; rgb565: string } | null>(null);
-  const [sysMetrics, setSysMetrics] = useState({ memoryMb: 0, cpuPercent: 0, fps: 0 });
 
   // Testing & Recording state
   const [channelReport, setChannelReport] = useState<ChannelReplayReport | null>(null);
@@ -307,12 +312,8 @@ export const App: React.FC = () => {
     }
     imageDataRef.current.data.set(rgba);
     ctx.putImageData(imageDataRef.current, 0, 0);
-    setFrameVersion((v) => v + 1);
-
-    const now = performance.now();
-    frameTimestampsRef.current.push(now);
-    frameTimestampsRef.current = frameTimestampsRef.current.filter((t) => now - t <= 1000);
-    setSysMetrics((m) => ({ ...m, fps: frameTimestampsRef.current.length }));
+    frameVersionRef.current += 1;
+    metricsStoreRef.current?.recordCanvasPaint(performance.now());
   }, []);
 
   const applyArmResponse = useCallback(
@@ -337,8 +338,13 @@ export const App: React.FC = () => {
         if (!settings.allowConcurrentEngines && stockAdapterRef.current?.isRunning) {
           stockAdapterRef.current.stop();
           setStockEngineState('idle');
+          stockHasFirstFrameRef.current = false;
+          setStockHasFirstFrame(false);
+          setStockWatchFaceReady(false);
+          setStockReadinessMissing(null);
           addLog('system', 'info', 'Released Stock Watch WASM engine before launching Mode B.');
         }
+        metricsStoreRef.current?.resetDisplayCounters();
         setActiveMode('turndot');
         turnLinkRef.current.reset(600n);
         setLinkStats(turnLinkRef.current.getStats());
@@ -430,19 +436,28 @@ export const App: React.FC = () => {
       }
     });
 
-    const metricsTimer = setInterval(async () => {
+    const displayMetricsTimer = setInterval(() => {
+      metricsStoreRef.current?.publishDisplayMetrics(performance.now());
+    }, 500);
+
+    const pollProcessMetrics = async () => {
       try {
         const m = await window.watchLab.files.getSystemMetrics();
-        setSysMetrics((prev) => ({ ...prev, memoryMb: m.memoryMb, cpuPercent: m.cpuPercent }));
+        if (mounted) metricsStoreRef.current?.setProcessMetrics(m);
       } catch {
         // ignore
       }
+    };
+    void pollProcessMetrics();
+    const metricsTimer = setInterval(() => {
+      void pollProcessMetrics();
     }, 2500);
 
     return () => {
       mounted = false;
       unsubProgress();
       unsubWp3AppsProgress();
+      clearInterval(displayMetricsTimer);
       clearInterval(metricsTimer);
       stockAdapterRef.current?.stop();
     };
@@ -884,8 +899,11 @@ export const App: React.FC = () => {
       }
       setActiveMode('stock');
       setStockBootVariant(variant);
-      setStockFrames(0);
+      stockHasFirstFrameRef.current = false;
+      setStockHasFirstFrame(false);
       setStockWatchFaceReady(false);
+      setStockReadinessMissing(null);
+      metricsStoreRef.current?.resetDisplayCounters();
       setBleStatus(DEFAULT_BLE_STATUS);
       setUartLines([]);
       wp3ClockBaseRef.current = Date.now();
@@ -900,7 +918,11 @@ export const App: React.FC = () => {
             addLog('stock', state === 'error' || state === 'halted' ? 'error' : state === 'running' ? 'success' : 'info', msg);
           },
           onFrame: (rgba, count) => {
-            setStockFrames(count);
+            metricsStoreRef.current?.setPendingStockFrames(count);
+            if (!stockHasFirstFrameRef.current) {
+              stockHasFirstFrameRef.current = true;
+              setStockHasFirstFrame(true);
+            }
             paintRgba(rgba);
           },
           onUart: (chunk) => {
@@ -916,8 +938,13 @@ export const App: React.FC = () => {
           },
           onWatchFaceReady: () => {
             setStockWatchFaceReady(true);
+            setStockReadinessMissing(null);
             stockAdapterRef.current?.sendPower(hw.batteryPercent, hw.charging);
             addLog('stock', 'success', 'Watch 3 Pro watch face active (view 16 painted).');
+          },
+          onReadinessMissing: (reason) => {
+            setStockReadinessMissing(reason);
+            addLog('stock', 'warn', reason);
           },
           onBleStatus: (st) => {
             setBleStatus(st);
@@ -984,8 +1011,11 @@ export const App: React.FC = () => {
   const stopStockEmulator = useCallback(() => {
     stockAdapterRef.current?.stop();
     setStockEngineState('idle');
-    setStockFrames(0);
+    stockHasFirstFrameRef.current = false;
+    setStockHasFirstFrame(false);
     setStockWatchFaceReady(false);
+    setStockReadinessMissing(null);
+    metricsStoreRef.current?.resetDisplayCounters();
     setBleStatus(DEFAULT_BLE_STATUS);
     setMotorActive(false);
     setMotorLabel('Off');
@@ -1428,6 +1458,9 @@ export const App: React.FC = () => {
             stockEngineState={stockEngineState}
             activeBootVariant={stockBootVariant}
             stockMessage={stockMessage}
+            stockHasFirstFrame={stockHasFirstFrame}
+            stockWatchFaceReady={stockWatchFaceReady}
+            stockReadinessMissing={stockReadinessMissing}
             bleStatus={bleStatus}
             downloadProgress={downloadProgress}
             downloading={downloadingStock}
@@ -1976,10 +2009,28 @@ export const App: React.FC = () => {
     }
   };
 
+  const stockBadgePrefix = stockBootVariant === 'wp3-apps' ? 'WP3 APPS' : 'STOCK';
+  const stockBadgeStateLabel =
+    stockEngineState === 'running'
+      ? stockBootVariant === 'wp3-apps'
+        ? bleStatus.channelReady
+          ? 'READY'
+          : 'FACE READY'
+        : 'FACE READY'
+      : stockEngineState === 'booting'
+        ? stockReadinessMissing && !stockWatchFaceReady
+          ? 'NO FACE SIGNAL'
+          : stockHasFirstFrame && !stockWatchFaceReady
+            ? 'BOOT LOGO'
+            : stockWatchFaceReady && !stockHasFirstFrame
+              ? 'AWAITING PIXELS'
+              : 'BOOTING'
+        : stockEngineState.toUpperCase();
+
   const activeStatusBadge =
     activeMode === 'stock'
       ? {
-          label: `${stockBootVariant === 'wp3-apps' ? 'WP3 APPS' : 'STOCK'} · ${stockEngineState.toUpperCase()}`,
+          label: `${stockBadgePrefix} · ${stockBadgeStateLabel}`,
           color:
             stockEngineState === 'running'
               ? 'bg-lab-success/20 text-lab-success border-lab-success/40'
@@ -2152,7 +2203,7 @@ export const App: React.FC = () => {
           <WatchChassis
             canvasRef={canvasRef}
             activeMode={activeMode}
-            frameVersion={frameVersion}
+            frameVersionRef={frameVersionRef}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             zoom={zoom}
@@ -2181,7 +2232,7 @@ export const App: React.FC = () => {
                   ? `TurnDot exited cleanly (code ${armState.exited}) — Press F5 or Reset ARM to relaunch`
                   : null
             }
-            stockRendered={activeMode === 'stock' && stockWatchFaceReady}
+            stockRendered={activeMode === 'stock' && stockWatchFaceReady && stockHasFirstFrame}
           />
         </main>
 
@@ -2206,14 +2257,11 @@ export const App: React.FC = () => {
           motorLog={motorLog}
           lastTouch={lastTouch}
           lastCrownEvent={lastCrownEvent}
-          metrics={{
-            fps: sysMetrics.fps,
-            memoryMb: sysMetrics.memoryMb,
-            cpuPercent: sysMetrics.cpuPercent,
+          metricsStore={metricsStoreRef.current}
+          armMetrics={{
             armStatus: armState.status,
             armStackBytes: armState.stack_written,
             armFlips: armState.flips,
-            stockFrames,
           }}
         />
       )}

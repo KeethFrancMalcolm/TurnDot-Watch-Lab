@@ -22,6 +22,7 @@ export interface StockAdapterCallbacks {
   onMotor: (statusText: string, dutyPerMille: number, hz: number, rawLog: string) => void;
   onError: (message: string) => void;
   onWatchFaceReady?: () => void;
+  onReadinessMissing?: (reason: string) => void;
   onBleStatus?: (status: VirtualBleStatus) => void;
   onBleLog?: (level: 'info' | 'warn' | 'error' | 'success', message: string, detail?: string) => void;
   onWp3AppEvent?: (ev: { seq: number; slot: number; data: Uint8Array }) => void;
@@ -47,9 +48,17 @@ interface EmscriptenRuntime {
     ErrnoError?: new (errno: number) => Error;
   };
   ENV: Record<string, string>;
+  PThread?: {
+    terminateAllThreads?: () => void;
+    runningWorkers?: Array<{ terminate?: () => void }>;
+    unusedWorkers?: Array<{ terminate?: () => void }>;
+  };
 }
 
 const PPM_HEADER = 'P6\n466 466\n255\n';
+const FRAME_METADATA_RECHECK_MS = 250;
+const FRAME_METADATA_RECHECK_LOW_RESOURCE_MS = 500;
+const DEFAULT_READINESS_TIMEOUT_MS = 120_000;
 const FATAL_GUEST_RE = /ZEPHYR FATAL ERROR|\bHARD FAULT\b|Kernel panic|Lockup: can't escalate/i;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -82,9 +91,13 @@ export class StockWatch3ProAdapter {
   private halted = false;
   private frames = 0;
   private lastFrameVersion = '';
-  private lastFrameHash = '';
+  private nextMetadataRecheckAt = 0;
   private rgbaBuffer = new Uint8ClampedArray(466 * 466 * 4);
+  private firstFrameSeen = false;
   private stockPowerReady = false;
+  private wasmStartedAt = 0;
+  private readinessTimeoutMs = DEFAULT_READINESS_TIMEOUT_MS;
+  private readinessTimedOut = false;
   private crownDown = false;
   private nextLogPoll = 0;
   private nextMotorPoll = 0;
@@ -118,6 +131,73 @@ export class StockWatch3ProAdapter {
 
   get frameCount(): number {
     return this.frames;
+  }
+
+  get hasFirstFrame(): boolean {
+    return this.firstFrameSeen;
+  }
+
+  get isWatchFaceReady(): boolean {
+    return this.stockPowerReady;
+  }
+
+  private resetBootState(): void {
+    this.frames = 0;
+    this.lastFrameVersion = '';
+    this.nextMetadataRecheckAt = 0;
+    this.firstFrameSeen = false;
+    this.stockPowerReady = false;
+    this.wasmStartedAt = 0;
+    this.readinessTimedOut = false;
+    this.crownDown = false;
+    this.nextFrameTick = 0;
+    this.nextLogPoll = 0;
+    this.nextMotorPoll = 0;
+    this.motorOffset = 0;
+    this.runtimeLog = '';
+    this.uartAccum = '';
+    this.audioFileVer = '';
+    this.audioData = null;
+    this.audioChangedAt = 0;
+    this.audioEpoch = undefined;
+    this.audioCursor = undefined;
+    this.audioTime = 0;
+    this.lastAudioPacket = null;
+  }
+
+  private emitReadinessStatus(): void {
+    if (this.halted) return;
+    if (this.firstFrameSeen && this.stockPowerReady) {
+      this.readinessTimedOut = false;
+      if (this.activeBootVariant === 'wp3-apps') {
+        const bleReady = Boolean(this.bleController?.getStatus().channelReady);
+        this.cb.onStatus(
+          'running',
+          bleReady
+            ? 'Watch face ready (view 16 painted) & Virtual BLE HCI link ready — WP3 Apps running locally.'
+            : 'Watch face ready (view 16 painted) — waiting for Virtual BLE HCI link...'
+        );
+      } else {
+        this.cb.onStatus(
+          'running',
+          'Watch face ready (view 16 painted) — CMF Watch 3 Pro stock firmware 1.0.1.77 running locally.'
+        );
+      }
+      return;
+    }
+    if (this.firstFrameSeen && !this.stockPowerReady) {
+      this.cb.onStatus(
+        'booting',
+        'Display pixels received (boot logo) — waiting for Watch 3 Pro watch face (view 16 painted)...'
+      );
+      return;
+    }
+    if (!this.firstFrameSeen && this.stockPowerReady) {
+      this.cb.onStatus(
+        'booting',
+        'Watch face signal received (view 16 painted) — waiting for first display pixels...'
+      );
+    }
   }
 
   get bootVariant(): StockBootVariant {
@@ -220,13 +300,7 @@ export class StockWatch3ProAdapter {
     this.activeBootVariant = variant;
     this.lowResource = Boolean(options.lowResourceMode);
     this.halted = false;
-    this.frames = 0;
-    this.lastFrameVersion = '';
-    this.lastFrameHash = '';
-    this.stockPowerReady = false;
-    this.motorOffset = 0;
-    this.runtimeLog = '';
-    this.uartAccum = '';
+    this.resetBootState();
     this.speakerEnabled = options.initialHardware.speakerEnabled;
 
     const originBase = options.baseUrl.replace(/\/$/, '');
@@ -333,8 +407,15 @@ export class StockWatch3ProAdapter {
 
       // Prepare Virtual BLE HCI H4 bridge when enabled
       if (enableBle) {
+        let bleReadyEmitted = false;
         this.bleController = new VirtualBleHciController({
-          onStatus: (st) => this.cb.onBleStatus?.(st),
+          onStatus: (st) => {
+            this.cb.onBleStatus?.(st);
+            if (st.channelReady && !bleReadyEmitted && this.firstFrameSeen && this.stockPowerReady) {
+              bleReadyEmitted = true;
+              this.emitReadinessStatus();
+            }
+          },
           onLog: (lvl, msg, detail) => this.cb.onBleLog?.(lvl, msg, detail),
           onAppEvent: (ev) => this.cb.onWp3AppEvent?.(ev),
         });
@@ -445,12 +526,13 @@ export class StockWatch3ProAdapter {
       });
 
       if (!this.halted) {
+        this.wasmStartedAt = performance.now();
         this.applyHardwareState(hw);
         this.cb.onStatus(
           'booting',
           variant === 'wp3-apps'
-            ? 'Waiting for CMF Watch 3 Pro (1.0.1.77-wp3.2 + Apps) first frame...'
-            : 'Waiting for CMF Watch 3 Pro stock 1.0.1.77 first frame (15–60s on first boot)...'
+            ? 'Waiting for CMF Watch 3 Pro (1.0.1.77-wp3.2 + Apps) first pixels and watch face...'
+            : 'Waiting for CMF Watch 3 Pro stock 1.0.1.77 first pixels and watch face...'
         );
         this.startLoops();
       }
@@ -608,29 +690,45 @@ export class StockWatch3ProAdapter {
     }
   }
 
-  private pollFrame(): void {
+  private pollFrame(pollNow?: number): void {
     if (!this.runtime || this.halted) return;
+    const now = pollNow ?? performance.now();
     try {
       const { ino, mtime } = this.runtime.FS.stat('/watch/frame.ppm');
       const ver = `${ino}:${mtime.getTime()}`;
-      if (ver === this.lastFrameVersion) return;
+      const recheckInterval = this.lowResource
+        ? FRAME_METADATA_RECHECK_LOW_RESOURCE_MS
+        : FRAME_METADATA_RECHECK_MS;
+      if (ver === this.lastFrameVersion) {
+        if (now < this.nextMetadataRecheckAt) return;
+        this.nextMetadataRecheckAt = now + recheckInterval;
+      } else {
+        this.nextMetadataRecheckAt = now + recheckInterval;
+      }
       const data = this.runtime.FS.readFile('/watch/frame.ppm') as Uint8Array;
       if (data.length !== PPM_HEADER.length + 466 * 466 * 3) return;
       for (let i = 0; i < PPM_HEADER.length; i++) {
         if (data[i] !== PPM_HEADER.charCodeAt(i)) return;
       }
       this.lastFrameVersion = ver;
-      // Fast fingerprint sample to skip redundant uploads
-      let sum = 0;
-      for (let i = PPM_HEADER.length; i < data.length; i += 257) {
-        sum = (sum * 31 + data[i]) >>> 0;
-      }
-      const fp = `${data.length}:${sum}:${data[PPM_HEADER.length + 12345]}:${data[data.length - 7]}`;
-      if (fp === this.lastFrameHash && this.frames > 0) return;
-      this.lastFrameHash = fp;
 
       const out = this.rgbaBuffer;
-      for (let i = 0, j = PPM_HEADER.length; i < out.length; i += 4, j += 3) {
+      let i = 0;
+      let j = PPM_HEADER.length;
+      if (this.frames > 0) {
+        // Compare every RGB value in the unchanged prefix with the last displayed frame.
+        while (
+          i < out.length &&
+          data[j] === out[i] &&
+          data[j + 1] === out[i + 1] &&
+          data[j + 2] === out[i + 2]
+        ) {
+          i += 4;
+          j += 3;
+        }
+        if (i === out.length) return;
+      }
+      for (; i < out.length; i += 4, j += 3) {
         out[i] = data[j];
         out[i + 1] = data[j + 1];
         out[i + 2] = data[j + 2];
@@ -638,13 +736,9 @@ export class StockWatch3ProAdapter {
       }
       this.frames++;
       this.cb.onFrame(out, this.frames);
-      if (this.frames === 1) {
-        this.cb.onStatus(
-          'running',
-          this.activeBootVariant === 'wp3-apps'
-            ? 'CMF Watch 3 Pro (1.0.1.77-wp3.2 + WP3 App Loader) running locally.'
-            : 'CMF Watch 3 Pro stock firmware 1.0.1.77 running locally.'
-        );
+      if (!this.firstFrameSeen) {
+        this.firstFrameSeen = true;
+        this.emitReadinessStatus();
       }
     } catch {
       // frame.ppm not created yet during early boot
@@ -689,7 +783,22 @@ export class StockWatch3ProAdapter {
         }
         if (!this.stockPowerReady && /view 16 painted/.test(uart)) {
           this.stockPowerReady = true;
+          this.readinessTimedOut = false;
           this.cb.onWatchFaceReady?.();
+          this.emitReadinessStatus();
+        }
+        if (
+          !this.stockPowerReady &&
+          !this.readinessTimedOut &&
+          this.wasmStartedAt > 0 &&
+          now - this.wasmStartedAt >= this.readinessTimeoutMs
+        ) {
+          this.readinessTimedOut = true;
+          const reason = this.firstFrameSeen
+            ? 'Display pixels arrived, but watch face readiness signal (view 16 painted) was not observed in UART log. Menu inputs and Stop remain usable, or retry boot.'
+            : 'Watch face readiness signal (view 16 painted) not observed in UART log yet. Stop remains usable, or retry boot.';
+          this.cb.onReadinessMissing?.(reason);
+          this.cb.onStatus('booting', reason);
         }
         if (FATAL_GUEST_RE.test(uart)) {
           this.markHalted('Guest firmware crashed (see UART log).');
@@ -758,7 +867,7 @@ export class StockWatch3ProAdapter {
       const now = performance.now();
       if (now >= this.nextFrameTick) {
         this.nextFrameTick = now + (this.lowResource ? 50 : 16);
-        this.pollFrame();
+        this.pollFrame(now);
       }
       this.pollUartAndMotor(now);
     };
@@ -784,9 +893,22 @@ export class StockWatch3ProAdapter {
       this.bleController.dispose();
       this.bleController = null;
     }
+    const rt = this.runtime;
     this.halted = true;
     this.runtime = null;
-    this.frames = 0;
+    if (rt?.PThread) {
+      try {
+        if (typeof rt.PThread.terminateAllThreads === 'function') {
+          rt.PThread.terminateAllThreads();
+        } else {
+          for (const w of rt.PThread.runningWorkers ?? []) w?.terminate?.();
+          for (const w of rt.PThread.unusedWorkers ?? []) w?.terminate?.();
+        }
+      } catch {
+        // Ignore worker teardown races
+      }
+    }
+    this.resetBootState();
     this.cb.onStatus('idle', 'Watch 3 Pro emulator stopped.');
   }
 }

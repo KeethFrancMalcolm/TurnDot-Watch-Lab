@@ -276,3 +276,33 @@ export interface SoundStudioStatus {
   customizedSlots: Record<number, SoundStudioSlotMeta>;
   updatedAt: string;
 }
+
+export interface ProcessMetricBreakdown {
+  pid: number;
+  type: string;
+  cpuPercent: number;
+  workingSetMb: number;
+}
+
+export interface SystemMetricsSnapshot {
+  memoryMb: number;
+  heapUsedMb: number;
+  cpuPercent: number;
+  cpuPercent1Core: number;
+  logicalCores: number;
+  uptimeSec: number;
+  scope: 'electron-app-processes';
+  scopeNote: string;
+  mainMemoryMb: number;
+  mainCpuPercent: number;
+  rendererMemoryMb: number;
+  rendererCpuPercent: number;
+  gpuMemoryMb: number;
+  gpuCpuPercent: number;
+  otherMemoryMb: number;
+  otherCpuPercent: number;
+  processCount: number;
+  armWorkerActive: boolean;
+  armWorkerPid: number | null;
+  processes: ProcessMetricBreakdown[];
+}

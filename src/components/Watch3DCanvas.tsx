@@ -3,7 +3,8 @@ import * as THREE from 'three';
 
 interface Watch3DCanvasProps {
   sourceCanvas: HTMLCanvasElement | null;
-  frameVersion: number;
+  frameVersion?: number;
+  frameVersionRef?: React.MutableRefObject<number>;
   crownAngleRad: number;
   crownPressed: boolean;
   reflectionsEnabled: boolean;
@@ -18,7 +19,8 @@ interface Watch3DCanvasProps {
  */
 export const Watch3DCanvas: React.FC<Watch3DCanvasProps> = ({
   sourceCanvas,
-  frameVersion,
+  frameVersion = 0,
+  frameVersionRef,
   crownAngleRad,
   crownPressed,
   reflectionsEnabled,
@@ -26,7 +28,10 @@ export const Watch3DCanvas: React.FC<Watch3DCanvasProps> = ({
   height = 480,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const sourceCanvasRef = useRef<HTMLCanvasElement | null>(sourceCanvas);
+  sourceCanvasRef.current = sourceCanvas;
   const textureRef = useRef<THREE.CanvasTexture | null>(null);
+  const lastSyncedVersionRef = useRef<number>(-1);
   const crownGroupRef = useRef<THREE.Group | null>(null);
   const watchGroupRef = useRef<THREE.Group | null>(null);
   const glassMeshRef = useRef<THREE.Mesh | null>(null);
@@ -243,6 +248,13 @@ export const Watch3DCanvas: React.FC<Watch3DCanvasProps> = ({
     let raf = 0;
     const animate = () => {
       raf = requestAnimationFrame(animate);
+      const currentVer = frameVersionRef ? frameVersionRef.current : -1;
+      const liveSource = sourceCanvasRef.current;
+      if (liveSource && textureRef.current && currentVer !== lastSyncedVersionRef.current) {
+        lastSyncedVersionRef.current = currentVer;
+        textureRef.current.image = liveSource;
+        textureRef.current.needsUpdate = true;
+      }
       watchGroup.rotation.x += (rotRef.current.rx - watchGroup.rotation.x) * 0.18;
       watchGroup.rotation.y += (rotRef.current.ry - watchGroup.rotation.y) * 0.18;
       renderer.render(scene, camera);
@@ -261,12 +273,15 @@ export const Watch3DCanvas: React.FC<Watch3DCanvasProps> = ({
     };
   }, [width, height]);
 
-  // Sync live emulator canvas texture
+  // Sync live emulator canvas texture on mount or explicit prop changes
   useEffect(() => {
     if (!textureRef.current || !sourceCanvas) return;
     textureRef.current.image = sourceCanvas;
     textureRef.current.needsUpdate = true;
-  }, [sourceCanvas, frameVersion]);
+    if (frameVersionRef) {
+      lastSyncedVersionRef.current = frameVersionRef.current;
+    }
+  }, [sourceCanvas, frameVersion, frameVersionRef]);
 
   // Sync crown spin & press animations
   useEffect(() => {

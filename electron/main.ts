@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import type { LabSettings } from '../shared/types';
+import type { LabSettings, ProcessMetricBreakdown, SystemMetricsSnapshot } from '../shared/types';
 import { ArmWorkerManager } from './armWorkerManager';
 import { LoopbackAssetServer } from './loopbackServer';
 import { StockResourceManager } from './stockManager';
@@ -88,8 +89,6 @@ let assetServer: LoopbackAssetServer;
 let armWorker: ArmWorkerManager;
 let activeDownloadAbort: AbortController | null = null;
 let activeWp3AppsAbort: AbortController | null = null;
-let lastCpuUsage = process.cpuUsage();
-let lastCpuTime = Date.now();
 
 function settingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -426,19 +425,80 @@ function registerIpcHandlers(): void {
     return { path: p, name: path.basename(p), content };
   });
 
-  ipcMain.handle('files:metrics', () => {
+  ipcMain.handle('files:metrics', (): SystemMetricsSnapshot => {
     const mem = process.memoryUsage();
-    const now = Date.now();
-    const elapsedMs = Math.max(1, now - lastCpuTime);
-    const diff = process.cpuUsage(lastCpuUsage);
-    lastCpuUsage = process.cpuUsage();
-    lastCpuTime = now;
-    const cpuPercent = Math.min(100, Math.round(((diff.user + diff.system) / 1000 / elapsedMs) * 100));
+    const logicalCores = Math.max(1, os.cpus().length);
+    const appMetrics = app.getAppMetrics();
+    const armInfo = armWorker ? armWorker.getProcessInfo() : { active: false, pid: null };
+
+    let totalWorkingSetKb = 0;
+    let totalCpuSystem = 0;
+    let mainWorkingSetKb = 0;
+    let mainCpuSystem = 0;
+    let rendererWorkingSetKb = 0;
+    let rendererCpuSystem = 0;
+    let gpuWorkingSetKb = 0;
+    let gpuCpuSystem = 0;
+    let otherWorkingSetKb = 0;
+    let otherCpuSystem = 0;
+    const seenPids = new Set<number>();
+    const processes: ProcessMetricBreakdown[] = [];
+
+    for (const pm of appMetrics) {
+      if (seenPids.has(pm.pid)) continue;
+      seenPids.add(pm.pid);
+      const wsKb = pm.memory?.workingSetSize ?? 0;
+      // Electron app.getAppMetrics() percentCPUUsage on Windows is already normalized to 0..100% total system CPU.
+      const cpuSys = Number.isFinite(pm.cpu?.percentCPUUsage) ? Math.max(0, pm.cpu.percentCPUUsage) : 0;
+      totalWorkingSetKb += wsKb;
+      totalCpuSystem += cpuSys;
+
+      if (pm.type === 'Browser') {
+        mainWorkingSetKb += wsKb;
+        mainCpuSystem += cpuSys;
+      } else if (pm.type === 'Tab') {
+        rendererWorkingSetKb += wsKb;
+        rendererCpuSystem += cpuSys;
+      } else if (pm.type === 'GPU') {
+        gpuWorkingSetKb += wsKb;
+        gpuCpuSystem += cpuSys;
+      } else {
+        otherWorkingSetKb += wsKb;
+        otherCpuSystem += cpuSys;
+      }
+
+      processes.push({
+        pid: pm.pid,
+        type: pm.type,
+        cpuPercent: Math.round(cpuSys * 10) / 10,
+        workingSetMb: Math.round(wsKb / 1024),
+      });
+    }
+
+    const totalCpuSystemPct = Math.min(100, Math.round(totalCpuSystem * 10) / 10);
     return {
-      memoryMb: Math.round(mem.rss / (1024 * 1024)),
+      memoryMb: Math.round(totalWorkingSetKb / 1024),
       heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
-      cpuPercent,
+      cpuPercent: Math.round(totalCpuSystemPct),
+      cpuPercent1Core: Math.round(totalCpuSystem * logicalCores),
+      logicalCores,
       uptimeSec: Math.round(process.uptime()),
+      scope: 'electron-app-processes',
+      scopeNote: armInfo.active
+        ? `Electron processes (${processes.length}: Main + Renderer/WASM + GPU + Utility); external ARM worker PID ${armInfo.pid} active separately`
+        : `Electron processes (${processes.length}: Main + Renderer/WASM + GPU + Utility); external ARM worker idle`,
+      mainMemoryMb: Math.round(mainWorkingSetKb / 1024),
+      mainCpuPercent: Math.round(mainCpuSystem),
+      rendererMemoryMb: Math.round(rendererWorkingSetKb / 1024),
+      rendererCpuPercent: Math.round(rendererCpuSystem),
+      gpuMemoryMb: Math.round(gpuWorkingSetKb / 1024),
+      gpuCpuPercent: Math.round(gpuCpuSystem),
+      otherMemoryMb: Math.round(otherWorkingSetKb / 1024),
+      otherCpuPercent: Math.round(otherCpuSystem),
+      processCount: processes.length,
+      armWorkerActive: armInfo.active,
+      armWorkerPid: armInfo.pid,
+      processes,
     };
   });
 
@@ -749,6 +809,12 @@ async function runSmokeCaptureIfRequested(win: BrowserWindow): Promise<void> {
 app.setName('TurnDot Watch Lab');
 
 app.whenReady().then(async () => {
+  // Prime Chromium per-process CPU usage baseline so the first files:metrics poll has valid deltas
+  try {
+    app.getAppMetrics();
+  } catch {
+    // ignore
+  }
   // Enforce strict permissions (deny geolocation, camera, bluetooth, notifications, etc.)
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(false);

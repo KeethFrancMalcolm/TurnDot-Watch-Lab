@@ -32,6 +32,9 @@ interface StockAndStoragePanelProps {
   stockEngineState: StockEngineState;
   activeBootVariant: StockBootVariant;
   stockMessage: string;
+  stockHasFirstFrame: boolean;
+  stockWatchFaceReady: boolean;
+  stockReadinessMissing: string | null;
   bleStatus: VirtualBleStatus;
   downloadProgress: StockDownloadProgress | null;
   downloading: boolean;
@@ -63,6 +66,9 @@ export const StockAndStoragePanel: React.FC<StockAndStoragePanelProps> = ({
   stockEngineState,
   activeBootVariant,
   stockMessage,
+  stockHasFirstFrame,
+  stockWatchFaceReady,
+  stockReadinessMissing,
   bleStatus,
   downloadProgress,
   downloading,
@@ -94,6 +100,64 @@ export const StockAndStoragePanel: React.FC<StockAndStoragePanelProps> = ({
     bleStatus.runningSlot !== 0xff
       ? wp3AppsStatus?.slots.find((s) => s.slot === bleStatus.runningSlot)?.name || `Slot ${bleStatus.runningSlot}`
       : 'None (Watch UI)';
+
+  const renderReadinessStrip = (variant: StockBootVariant) => {
+    if (!isRunning || activeBootVariant !== variant) return null;
+    const isWp3 = variant === 'wp3-apps';
+    return (
+      <div
+        className="mt-2 rounded-lg border border-lab-border bg-lab-bg p-2 font-mono text-[9px]"
+        data-testid={`readiness-strip-${variant}`}
+        data-first-pixels={stockHasFirstFrame ? 'true' : 'false'}
+        data-face-ready={stockWatchFaceReady ? 'true' : 'false'}
+        data-virtual-link={isWp3 ? (bleStatus.channelReady ? 'ready' : bleStatus.state) : 'not-required'}
+      >
+        <div className={`grid ${isWp3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1`}>
+          <div className="rounded bg-lab-surface px-1.5 py-1">
+            <div className="text-lab-muted">FIRST PIXELS</div>
+            <div className={stockHasFirstFrame ? 'text-lab-success' : 'text-lab-warning'}>
+              {stockHasFirstFrame ? 'RECEIVED' : 'WAITING'}
+            </div>
+          </div>
+          <div className="rounded bg-lab-surface px-1.5 py-1">
+            <div className="text-lab-muted">WATCH FACE</div>
+            <div
+              className={
+                stockWatchFaceReady
+                  ? 'text-lab-success'
+                  : stockReadinessMissing
+                    ? 'text-lab-danger'
+                    : 'text-lab-warning'
+              }
+            >
+              {stockWatchFaceReady ? 'READY (V16)' : stockReadinessMissing ? 'SIGNAL MISSING' : 'WAITING'}
+            </div>
+          </div>
+          {isWp3 && (
+            <div className="rounded bg-lab-surface px-1.5 py-1">
+              <div className="text-lab-muted">VIRTUAL LINK</div>
+              <div className={bleStatus.channelReady ? 'text-lab-success' : 'text-lab-warning'}>
+                {bleStatus.channelReady ? 'BLE READY' : 'WAITING'}
+              </div>
+            </div>
+          )}
+        </div>
+        {stockReadinessMissing && !stockWatchFaceReady && (
+          <div className="mt-1.5 flex items-center justify-between gap-2 rounded border border-lab-warning/40 bg-lab-warning/10 px-2 py-1 text-[9px] text-lab-warning">
+            <span>{stockReadinessMissing}</span>
+            <button
+              type="button"
+              data-testid="stock-retry-boot-btn"
+              onClick={() => onBootStock(variant)}
+              className="shrink-0 rounded-full border border-lab-warning/60 px-2 py-0.5 text-[9px] font-semibold uppercase text-lab-text hover:bg-lab-warning/20"
+            >
+              Retry Boot
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-3 p-3 text-xs">
@@ -269,6 +333,8 @@ export const StockAndStoragePanel: React.FC<StockAndStoragePanelProps> = ({
           </div>
         )}
 
+        {renderReadinessStrip('wp3-apps')}
+
         {/* Live Virtual BLE HCI Bridge Telemetry */}
         {isRunning && activeBootVariant === 'wp3-apps' && (
           <div
@@ -393,6 +459,8 @@ export const StockAndStoragePanel: React.FC<StockAndStoragePanelProps> = ({
             </div>
           </div>
         )}
+
+        {renderReadinessStrip('stock')}
 
         {downloadProgress && downloading && (
           <div className="mt-2.5 rounded-lg border border-lab-border bg-lab-bg p-2 font-mono text-[10px]">

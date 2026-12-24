@@ -7,6 +7,7 @@ import type {
   SoundStudioStatus,
   StockCacheStatus,
   StockDownloadProgress,
+  SystemMetricsSnapshot,
   Wp3AppsCacheStatus,
   Wp3AppsDownloadProgress,
 } from '../shared/types';
@@ -78,7 +79,7 @@ export interface WatchLabApi {
     savePng: (defaultName: string, base64Png: string) => Promise<string | null>;
     saveJson: (defaultName: string, jsonText: string) => Promise<string | null>;
     openTextFile: (filters: Array<{ name: string; extensions: string[] }>) => Promise<{ path: string; name: string; content: string } | null>;
-    getSystemMetrics: () => Promise<{ memoryMb: number; heapUsedMb: number; cpuPercent: number; uptimeSec: number }>;
+    getSystemMetrics: () => Promise<SystemMetricsSnapshot>;
   };
   windowControls: {
     toggleFullscreen: () => Promise<boolean>;

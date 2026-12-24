@@ -27,7 +27,7 @@ export interface TouchEventInfo {
 interface WatchChassisProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   activeMode: ActiveMode;
-  frameVersion: number;
+  frameVersionRef: React.MutableRefObject<number>;
   viewMode: WatchViewMode;
   onViewModeChange: (mode: WatchViewMode) => void;
   zoom: number;
@@ -59,7 +59,7 @@ interface WatchChassisProps {
 export const WatchChassis: React.FC<WatchChassisProps> = ({
   canvasRef,
   activeMode,
-  frameVersion,
+  frameVersionRef,
   viewMode,
   onViewModeChange,
   zoom,
@@ -639,7 +639,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
         {viewMode === '3d' && (
           <Watch3DCanvas
             sourceCanvas={canvasRef.current}
-            frameVersion={frameVersion}
+            frameVersionRef={frameVersionRef}
             crownAngleRad={crownAngleRad}
             crownPressed={crownPressed}
             reflectionsEnabled={!pixelAccurate}

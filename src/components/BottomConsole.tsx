@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronUp, Cpu, Radio, Terminal, Trash2 } from 'lucide-react';
 import type { ConsoleLogEntry, WirePacketRecord } from '../../shared/types';
+import type { LiveMetricsStore } from '../utils/metricsTracker';
 import type { TouchEventInfo } from './WatchChassis';
 
 interface BottomConsoleProps {
@@ -14,14 +15,11 @@ interface BottomConsoleProps {
   motorLog: string;
   lastTouch: TouchEventInfo | null;
   lastCrownEvent: { at: string; kind: string; delta?: number } | null;
-  metrics: {
-    fps: number;
-    memoryMb: number;
-    cpuPercent: number;
+  metricsStore: LiveMetricsStore;
+  armMetrics: {
     armStatus: string;
     armStackBytes: number;
     armFlips: number;
-    stockFrames: number;
   };
 }
 
@@ -38,10 +36,13 @@ export const BottomConsole: React.FC<BottomConsoleProps> = ({
   motorLog,
   lastTouch,
   lastCrownEvent,
-  metrics,
+  metricsStore,
+  armMetrics,
 }) => {
   const [tab, setTab] = useState<TabId>('console');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const live = useSyncExternalStore(metricsStore.subscribe, metricsStore.getSnapshot, metricsStore.getSnapshot);
+  const pm = live.processMetrics;
 
   const filteredLogs = sourceFilter === 'all' ? logs : logs.filter((l) => l.source === sourceFilter);
 
@@ -91,10 +92,28 @@ export const BottomConsole: React.FC<BottomConsoleProps> = ({
         </div>
 
         <div className="flex items-center gap-3 font-mono text-[10px] text-lab-muted">
-          <span className="hidden sm:inline">FPS: {metrics.fps}</span>
-          <span className="hidden md:inline">RAM: {metrics.memoryMb} MB</span>
-          <span className="hidden md:inline">CPU: {metrics.cpuPercent}%</span>
-          <span className="hidden lg:inline">ARM: {metrics.armStatus.toUpperCase()}</span>
+          <span
+            className="hidden sm:inline"
+            data-testid="metrics-header-fps"
+            title="Canvas submissions/s in bounded 1 s sliding window (decays to 0 at idle)"
+          >
+            CANVAS FPS: {live.canvasFps}
+          </span>
+          <span
+            className="hidden md:inline"
+            data-testid="metrics-header-ram"
+            title={`${pm.scopeNote} — Working Set total: Main ${pm.mainMemoryMb} MB, Renderer ${pm.rendererMemoryMb} MB, GPU ${pm.gpuMemoryMb} MB, Other ${pm.otherMemoryMb} MB`}
+          >
+            APP RAM: {pm.memoryMb} MB
+          </span>
+          <span
+            className="hidden md:inline"
+            data-testid="metrics-header-cpu"
+            title={`${pm.scopeNote} — ${pm.cpuPercent}% total system CPU (${pm.logicalCores} logical cores; Renderer ${pm.rendererCpuPercent}%, Main ${pm.mainCpuPercent}%, GPU ${pm.gpuCpuPercent}%)`}
+          >
+            APP CPU: {pm.cpuPercent}%
+          </span>
+          <span className="hidden lg:inline">ARM: {armMetrics.armStatus.toUpperCase()}</span>
           {open && tab === 'console' && (
             <button type="button" onClick={onClearLogs} className="hover:text-lab-text" title="Clear logs">
               <Trash2 className="h-3 w-3" />
@@ -262,24 +281,33 @@ export const BottomConsole: React.FC<BottomConsoleProps> = ({
             <div className="grid grid-cols-4 gap-2">
               <div className="rounded-lg border border-lab-border bg-lab-surface p-2">
                 <div className="flex items-center gap-1 text-[9px] text-lab-muted">
-                  <Cpu className="h-3 w-3 text-lab-accent" /> HOST PROCESS
+                  <Cpu className="h-3 w-3 text-lab-accent" /> ELECTRON APP ({pm.processCount || '—'} PROCS)
                 </div>
                 <div className="mt-1 text-sm text-lab-text">
-                  {metrics.memoryMb} MB · {metrics.cpuPercent}% CPU
+                  {pm.memoryMb} MB WS · {pm.cpuPercent}% CPU
+                </div>
+                <div className="mt-0.5 text-[9px] text-lab-muted">
+                  Main {pm.mainMemoryMb}M ({pm.mainCpuPercent}%) · Renderer {pm.rendererMemoryMb}M ({pm.rendererCpuPercent}%) · GPU {pm.gpuMemoryMb}M ({pm.gpuCpuPercent}%)
+                </div>
+                <div className="mt-0.5 text-[9px] text-lab-muted">
+                  System CPU ({pm.logicalCores} threads, ~{pm.cpuPercent1Core}% of 1c) · ARM worker {pm.armWorkerActive ? 'active (ext)' : 'idle'}
                 </div>
               </div>
               <div className="rounded-lg border border-lab-border bg-lab-surface p-2">
-                <div className="text-[9px] text-lab-muted">DISPLAY FPS</div>
-                <div className="mt-1 text-sm text-lab-success">{metrics.fps} fps</div>
+                <div className="text-[9px] text-lab-muted">CANVAS SUBMISSIONS (1S)</div>
+                <div className="mt-1 text-sm text-lab-success">{live.canvasFps} /s</div>
+                <div className="mt-0.5 text-[9px] text-lab-muted">
+                  Bounded 1 s window · decays to 0 at idle
+                </div>
               </div>
               <div className="rounded-lg border border-lab-border bg-lab-surface p-2">
                 <div className="text-[9px] text-lab-muted">ARM STACK WATERMARK</div>
-                <div className="mt-1 text-sm text-lab-text">{metrics.armStackBytes} / 8192 B</div>
+                <div className="mt-1 text-sm text-lab-text">{armMetrics.armStackBytes} / 8192 B</div>
               </div>
               <div className="rounded-lg border border-lab-border bg-lab-surface p-2">
-                <div className="text-[9px] text-lab-muted">FRAMES PRESENTED</div>
+                <div className="text-[9px] text-lab-muted">FRAMES SUBMITTED</div>
                 <div className="mt-1 text-sm text-lab-text">
-                  ARM {metrics.armFlips} · Stock {metrics.stockFrames}
+                  ARM {armMetrics.armFlips} · Stock {live.stockFrames}
                 </div>
               </div>
             </div>

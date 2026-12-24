@@ -42,6 +42,11 @@ export class ArmWorkerManager {
 
   constructor(private readonly resolveWorkerCommand: () => { command: string; args: string[]; cwd: string }) {}
 
+  getProcessInfo(): { active: boolean; pid: number | null } {
+    const active = Boolean(this.proc && !this.proc.killed && this.proc.exitCode === null);
+    return { active, pid: active && typeof this.proc?.pid === 'number' ? this.proc.pid : null };
+  }
+
   private ensureRunning(): Promise<void> {
     if (this.proc && !this.proc.killed && this.readyPromise) {
       return this.readyPromise;
